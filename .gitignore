@@ -45,3 +45,5 @@ agent/
 
 # allow the env template
 !.env.example
+
+graphify-out/
