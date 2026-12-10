@@ -6,6 +6,7 @@ import { GameBoard } from "@/components/games/GameBoard";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { usePlayer } from "@/hooks/usePlayer";
+import { usePrivateView } from "@/hooks/usePrivateView";
 import { useRoom } from "@/hooks/useRoom";
 import { joinRoom, requestRematch, sendMove } from "@/lib/client/roomsApi";
 import { getGameInfo } from "@/lib/games/catalog";
@@ -51,6 +52,9 @@ export function RoomView({ code }: { code: string }) {
   const { room, isLoading, loadError, applyRoomUpdate } = useRoom(code);
   const [isSending, setIsSending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const isSeated = Boolean(room && player && room.players.some((roomPlayer) => roomPlayer.id === player.id));
+  const needsPrivateView = Boolean(room && isSeated && getGameInfo(room.game_type).hasPrivateView);
+  const privateView = usePrivateView(room, player ?? null, needsPrivateView);
 
   async function runAction(action: () => Promise<Room>) {
     setIsSending(true);
@@ -143,6 +147,7 @@ export function RoomView({ code }: { code: string }) {
             room={room}
             mySeat={mySeat}
             isSending={isSending}
+            privateView={privateView}
             onMove={(move) => withPlayer((credentials) => sendMove(code, credentials, move))}
           />
 

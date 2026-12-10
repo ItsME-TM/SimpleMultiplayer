@@ -2,7 +2,8 @@
 
 Free, real-time 2-player games with friends. No sign-up: pick a name, create a room, share the link.
 
-**Games:** Tic-Tac-Toe · Connect Four · Rock Paper Scissors (secret picks, first to 3)
+**Games:** Tic-Tac-Toe · Connect Four · Rock Paper Scissors (secret picks, first to 3) · Dots & Boxes ·
+Five in a Row · Last Stick · Number Duel (hidden numbers) · Memory Match · Hidden Fleet (hidden ships)
 
 **Stack:** Next.js 16 (App Router, TypeScript, Tailwind v4) + Supabase (Postgres + Realtime). Both have free tiers.
 
@@ -31,7 +32,9 @@ Browser ──POST /api/rooms/...──▶ Next.js route ─▶ roomService ─�
   Next.js API route which validates it with the pure TypeScript game engine and saves it with the secret key.
 - **No accounts:** each browser makes a random player id + secret token (localStorage). The server stores only
   a SHA-256 hash of the token and checks it on every move, so nobody can play for you.
-- **Hidden info:** Rock-Paper-Scissors picks live in the private `room_private` table until both players pick.
+- **Hidden info:** Rock-Paper-Scissors picks, Number Duel numbers, the Memory Match layout and Hidden Fleet ships live
+  in the private `room_private` table. A player's own secrets (their number, their ships) come from
+  `POST /api/rooms/:code/private`, which checks their token and returns only their part (`getPrivateView`).
 - **No race conditions:** saves go through `save_room_update()`, which checks a `version` number and updates
   public + private data in one transaction; conflicting requests are retried.
 - **Cleanup:** rooms untouched for 24 hours are deleted when a new room is created.
@@ -43,7 +46,7 @@ Browser ──POST /api/rooms/...──▶ Next.js route ─▶ roomService ─�
 | `supabase/schema.sql` | Tables, RLS, save function, realtime publication |
 | `src/lib/games/` | Pure game engines + catalog + status text |
 | `src/lib/server/` | Room service (business logic), Supabase admin client, route helpers |
-| `src/app/api/rooms/` | Thin API routes: create / join / move / rematch |
+| `src/app/api/rooms/` | Thin API routes: create / join / move / rematch / private |
 | `src/lib/client/`, `src/hooks/` | Browser API client, player identity, live room hook |
 | `src/components/` | Home page, room view, game boards, UI primitives |
 
@@ -53,6 +56,7 @@ Browser ──POST /api/rooms/...──▶ Next.js route ─▶ roomService ─�
 2. Register it in `src/lib/games/catalog.ts` and add its type to `GameType`.
 3. Add a board component in `src/components/games/` and a case in `GameBoard.tsx`.
 4. Add the type to the `game_type` CHECK in `supabase/schema.sql`.
+5. If players need to see their own secret data, add `getPrivateView` to the engine and set `hasPrivateView` in the catalog.
 
 ## Deploy for free
 

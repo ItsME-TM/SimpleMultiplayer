@@ -328,3 +328,11 @@ export async function startRematch(code: string, player: PlayerCredentials): Pro
     };
   });
 }
+
+/** The caller's own secret view of the game (e.g. their hidden ships). null for games without one. */
+export async function getPrivateView(code: string, player: PlayerCredentials): Promise<unknown> {
+  const loaded = await loadRoom(code);
+  const seat = requireSeat(loaded, player);
+  const engine = getGameEngine(loaded.room.game_type);
+  return engine.getPrivateView ? engine.getPrivateView(loaded.privateData.secret, seat) : null;
+}

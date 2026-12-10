@@ -51,3 +51,21 @@ export function readStringField(move: unknown, fieldName: string): string | null
   const value = (move as Record<string, unknown>)[fieldName];
   return typeof value === "string" ? value : null;
 }
+
+/** Returns a shuffled copy (Fisher-Yates). Engines only run on the server, so Math.random is fine here. */
+export function shuffled<T>(items: readonly T[]): T[] {
+  const copy = [...items];
+  for (let index = copy.length - 1; index > 0; index--) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [copy[index], copy[swapIndex]] = [copy[swapIndex], copy[index]];
+  }
+  return copy;
+}
+
+/** Winner by score, or a draw when the scores are equal. */
+export function resultFromScores(scores: [number, number]): GameResult {
+  if (scores[0] === scores[1]) {
+    return drawResult();
+  }
+  return winResult(scores[0] > scores[1] ? 0 : 1);
+}

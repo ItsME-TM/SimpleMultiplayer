@@ -1,3 +1,5 @@
+import type { HiddenFleetState } from "./hiddenFleet";
+import type { NumberDuelState } from "./numberDuel";
 import type { RockPaperScissorsState } from "./rockPaperScissors";
 import type { BaseGameState, Seat } from "./types";
 import type { Room } from "@/lib/rooms/types";
@@ -14,7 +16,7 @@ function playerName(room: Room, seat: Seat): string {
 }
 
 function hasTurnSeat(state: BaseGameState): state is BaseGameState & { turnSeat: Seat } {
-  return "turnSeat" in state;
+  return "turnSeat" in state && (state as { turnSeat: unknown }).turnSeat !== null;
 }
 
 function finishedMessage(room: Room<BaseGameState>, mySeat: Seat | null): StatusMessage {
@@ -44,6 +46,18 @@ function rockPaperScissorsMessage(room: Room<RockPaperScissorsState>, mySeat: Se
   return { text: `Waiting for ${playerName(room, opponentSeat)} to pick…`, tone: "waiting" };
 }
 
+/** Status while both players do something secret at the same time (pick a number, hide ships). */
+function setupMessage(room: Room, mySeat: Seat | null, isDone: [boolean, boolean], action: string): StatusMessage {
+  if (mySeat === null) {
+    return { text: `Players are getting ready…`, tone: "neutral" };
+  }
+  if (!isDone[mySeat]) {
+    return { text: `${action}!`, tone: "good" };
+  }
+  const opponentSeat: Seat = mySeat === 0 ? 1 : 0;
+  return { text: `Waiting for ${playerName(room, opponentSeat)}…`, tone: "waiting" };
+}
+
 /** One-line status shown above every game board. */
 export function getStatusMessage(room: Room<BaseGameState>, mySeat: Seat | null): StatusMessage {
   if (room.status === "waiting") {
@@ -54,6 +68,18 @@ export function getStatusMessage(room: Room<BaseGameState>, mySeat: Seat | null)
   }
   if (room.game_type === "rock-paper-scissors") {
     return rockPaperScissorsMessage(room as Room<RockPaperScissorsState>, mySeat);
+  }
+  if (room.game_type === "number-duel") {
+    const state = room.state as NumberDuelState;
+    if (state.phase === "picking") {
+      return setupMessage(room, mySeat, state.hasPicked, "Pick your secret number");
+    }
+  }
+  if (room.game_type === "hidden-fleet") {
+    const state = room.state as HiddenFleetState;
+    if (state.phase === "placing") {
+      return setupMessage(room, mySeat, state.ready, "Hide your fleet");
+    }
   }
   if (!hasTurnSeat(room.state)) {
     return { text: "Game in progress", tone: "neutral" };

@@ -36,3 +36,18 @@ export function sendMove(code: string, player: PlayerCredentials, move: unknown)
 export function requestRematch(code: string, player: PlayerCredentials): Promise<Room> {
   return postRoomAction(roomPath(code, "rematch"), { player });
 }
+
+/** Loads the caller's own secret view of the game (only games with hasPrivateView have one). */
+export async function fetchPrivateView(code: string, player: PlayerCredentials): Promise<unknown> {
+  const response = await fetch(roomPath(code, "private"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ player }),
+  });
+
+  const data: { view?: unknown; error?: string } | null = await response.json().catch(() => null);
+  if (!response.ok || !data) {
+    throw new Error(data?.error ?? FALLBACK_ERROR);
+  }
+  return data.view ?? null;
+}
