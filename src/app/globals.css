@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+/*
+ * App theme. Use these as Tailwind classes, e.g. bg-surface, text-muted, border-line, bg-seat-0.
+ * Seat 0 = host (rose), seat 1 = guest (sky) - used consistently across every game.
+ */
+@theme {
+  --color-page: #0e0f22;
+  --color-surface: #181a36;
+  --color-surface-raised: #23264b;
+  --color-line: #33376a;
+  --color-ink: #eef0ff;
+  --color-muted: #9ba1d4;
+  --color-accent: #8b5cf6;
+  --color-accent-strong: #7c3aed;
+  --color-seat-0: #fb7185;
+  --color-seat-1: #38bdf8;
+  --color-success: #34d399;
+  --color-warning: #fbbf24;
+  --color-danger: #f87171;
+
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+
+  --animate-drop-in: drop-in 0.35s ease-in;
+  --animate-pop-in: pop-in 0.2s ease-out;
+
+  @keyframes drop-in {
+    from { transform: translateY(-300%); }
+    to { transform: translateY(0); }
+  }
+
+  @keyframes pop-in {
+    from { transform: scale(0.4); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+}
+
+body {
+  background:
+    radial-gradient(circle at 15% 0%, rgb(139 92 246 / 0.18), transparent 40%),
+    radial-gradient(circle at 85% 100%, rgb(56 189 248 / 0.12), transparent 40%),
+    var(--color-page);
+  color: var(--color-ink);
+}

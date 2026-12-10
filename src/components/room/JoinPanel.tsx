@@ -1,0 +1,41 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/Button";
+import { TextInput } from "@/components/ui/TextInput";
+import { PLAYER_NAME_MAX_LENGTH } from "@/lib/rooms/types";
+
+interface JoinPanelProps {
+  hostName: string;
+  savedName: string;
+  isSending: boolean;
+  onJoin: (name: string) => void;
+}
+
+export function JoinPanel({ hostName, savedName, isSending, onJoin }: JoinPanelProps) {
+  const [name, setName] = useState(savedName);
+  const hasName = name.trim().length > 0;
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (hasName) {
+      onJoin(name);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-3 rounded-2xl border border-accent/50 bg-accent/10 p-5">
+      <p className="font-semibold">{hostName} invited you to play!</p>
+      <TextInput
+        autoFocus
+        placeholder="Your name"
+        maxLength={PLAYER_NAME_MAX_LENGTH}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <Button type="submit" disabled={!hasName || isSending}>
+        {isSending ? "Joining…" : "Join game"}
+      </Button>
+    </form>
+  );
+}
