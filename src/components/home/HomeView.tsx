@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
@@ -75,6 +76,23 @@ export function HomeView() {
           onChange={(event) => setNameDraft(event.target.value)}
         />
       </Panel>
+
+      <Link
+        href="/imposter"
+        className="group flex items-center gap-4 rounded-2xl border border-accent/60 bg-accent/10 p-5 shadow-xl transition hover:border-accent hover:bg-accent/20"
+      >
+        <div className="text-4xl">🕵️</div>
+        <div className="flex-1">
+          <p className="text-xs font-semibold uppercase tracking-wider text-accent">Party game · 3 to 20 players · one phone</p>
+          <h2 className="text-lg font-bold">Word Imposter</h2>
+          <p className="text-sm text-muted">
+            Everyone knows the secret word except the imposter. Give hints, find the faker.
+          </p>
+        </div>
+        <span className="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white group-hover:bg-accent-strong">
+          Play
+        </span>
+      </Link>
 
       <div className="grid gap-4 sm:grid-cols-3">
         {GAME_CATALOG.map((game) => (
