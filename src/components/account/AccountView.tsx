@@ -1,0 +1,155 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/Button";
+import { Panel } from "@/components/ui/Panel";
+import { TextInput } from "@/components/ui/TextInput";
+import { signInWithEmail, signInWithGoogle, signOut, signUpWithEmail, useAuth } from "@/lib/client/auth";
+import { COINS_FOR_DRAW, COINS_FOR_WIN, DAILY_GAME_COIN_CAP, getAvatar, STARTING_COINS } from "@/lib/store/catalog";
+import { AvatarBadge } from "./AvatarBadge";
+
+type Mode = "sign-in" | "sign-up";
+const MIN_PASSWORD_LENGTH = 6;
+
+function SignInForm() {
+  const [mode, setMode] = useState<Mode>("sign-in");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isBusy, setIsBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
+
+  async function run(action: () => Promise<void>) {
+    setIsBusy(true);
+    setMessage(null);
+    try {
+      await action();
+    } catch (error) {
+      setMessage({ text: error instanceof Error ? error.message : "Something went wrong.", isError: true });
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void run(async () => {
+      if (mode === "sign-in") {
+        await signInWithEmail(email.trim(), password);
+        return;
+      }
+      const isReady = await signUpWithEmail(email.trim(), password);
+      if (!isReady) {
+        setMessage({ text: "Almost done! Check your email and tap the confirmation link.", isError: false });
+      }
+    });
+  }
+
+  return (
+    <Panel className="mx-auto mt-6 flex w-full max-w-md flex-col gap-4">
+      <div className="text-center">
+        <h1 className="text-2xl font-bold">{mode === "sign-in" ? "Welcome back 👋" : "Create your account"}</h1>
+        <p className="mt-1 text-sm text-muted">
+          Win online games to earn 🪙 coins, then spend them on characters and funny emotes.
+        </p>
+      </div>
+
+      <Button variant="secondary" disabled={isBusy} onClick={() => void run(signInWithGoogle)}>
+        <span className="text-base">G</span> Continue with Google
+      </Button>
+
+      <div className="flex items-center gap-3 text-xs text-muted">
+        <span className="h-px flex-1 bg-line" /> or use email <span className="h-px flex-1 bg-line" />
+      </div>
+
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <TextInput
+          type="email"
+          required
+          autoComplete="email"
+          placeholder="you@example.com"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+        <TextInput
+          type="password"
+          required
+          minLength={MIN_PASSWORD_LENGTH}
+          autoComplete={mode === "sign-in" ? "current-password" : "new-password"}
+          placeholder={`Password (${MIN_PASSWORD_LENGTH}+ characters)`}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+        <Button type="submit" disabled={isBusy}>
+          {isBusy ? "Please wait…" : mode === "sign-in" ? "Sign in" : "Sign up"}
+        </Button>
+      </form>
+
+      {message && (
+        <p role="alert" className={`text-center text-sm ${message.isError ? "text-danger" : "text-success"}`}>
+          {message.text}
+        </p>
+      )}
+
+      <button
+        type="button"
+        className="text-sm text-muted underline hover:text-ink"
+        onClick={() => {
+          setMode(mode === "sign-in" ? "sign-up" : "sign-in");
+          setMessage(null);
+        }}
+      >
+        {mode === "sign-in" ? "New here? Create an account" : "Already have an account? Sign in"}
+      </button>
+
+      <p className="text-center text-xs text-muted">
+        No account needed to play - <Link href="/" className="underline">jump in as a guest</Link>.
+      </p>
+    </Panel>
+  );
+}
+
+export function AccountView() {
+  const { isLoaded, session, account } = useAuth();
+
+  if (!isLoaded) {
+    return <p className="mt-10 animate-pulse text-center text-muted">Loading…</p>;
+  }
+  if (!session) {
+    return <SignInForm />;
+  }
+
+  return (
+    <Panel className="mx-auto mt-6 flex w-full max-w-md flex-col items-center gap-4 text-center">
+      <AvatarBadge avatarId={account?.avatar} size="lg" />
+      <div>
+        <p className="text-sm text-muted">{session.user.email}</p>
+        <p className="text-sm text-muted">Playing as {getAvatar(account?.avatar).name}</p>
+      </div>
+      <p className="text-4xl font-extrabold text-warning">🪙 {account ? account.coins : "…"}</p>
+
+      <div className="w-full rounded-xl bg-surface-raised p-4 text-left text-sm">
+        <p className="mb-2 font-semibold">How to earn coins</p>
+        <ul className="flex flex-col gap-1 text-muted">
+          <li>🏆 Win an online game: +{COINS_FOR_WIN}</li>
+          <li>🤝 Draw: +{COINS_FOR_DRAW}</li>
+          <li>🎁 New accounts start with {STARTING_COINS}</li>
+          <li>⏱️ Up to {DAILY_GAME_COIN_CAP} coins from games per day</li>
+          <li>📱 One-phone party games don&apos;t give coins</li>
+        </ul>
+      </div>
+
+      <div className="flex w-full gap-2">
+        <Link
+          href="/store"
+          className="flex-1 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-strong"
+        >
+          🛍️ Open store
+        </Link>
+        <Button variant="secondary" className="flex-1" onClick={() => void signOut()}>
+          Sign out
+        </Button>
+      </div>
+    </Panel>
+  );
+}

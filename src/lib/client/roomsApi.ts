@@ -1,14 +1,21 @@
 import type { GameType } from "@/lib/games/types";
 import type { PlayerCredentials, Room } from "@/lib/rooms/types";
+import { getAccessToken } from "./auth";
 
 const FALLBACK_ERROR = "Something went wrong. Please try again.";
 
-async function postRoomAction(path: string, body: Record<string, unknown>): Promise<Room> {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+async function postJson(path: string, body: Record<string, unknown>, withLogin = false): Promise<Response> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const accessToken = withLogin ? await getAccessToken() : null;
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  }
+  return fetch(path, { method: "POST", headers, body: JSON.stringify(body) });
+}
+
+/** `withLogin` sends the signed-in user's token so the seat earns coins and shows their avatar. */
+async function postRoomAction(path: string, body: Record<string, unknown>, withLogin = false): Promise<Room> {
+  const response = await postJson(path, body, withLogin);
 
   const data: { room?: Room; error?: string } | null = await response.json().catch(() => null);
   if (!response.ok || !data?.room) {
@@ -22,11 +29,11 @@ function roomPath(code: string, action: string): string {
 }
 
 export function createRoom(gameType: GameType, player: PlayerCredentials): Promise<Room> {
-  return postRoomAction("/api/rooms", { gameType, player });
+  return postRoomAction("/api/rooms", { gameType, player }, true);
 }
 
 export function joinRoom(code: string, player: PlayerCredentials): Promise<Room> {
-  return postRoomAction(roomPath(code, "join"), { player });
+  return postRoomAction(roomPath(code, "join"), { player }, true);
 }
 
 export function sendMove(code: string, player: PlayerCredentials, move: unknown): Promise<Room> {
@@ -39,15 +46,19 @@ export function requestRematch(code: string, player: PlayerCredentials): Promise
 
 /** Loads the caller's own secret view of the game (only games with hasPrivateView have one). */
 export async function fetchPrivateView(code: string, player: PlayerCredentials): Promise<unknown> {
-  const response = await fetch(roomPath(code, "private"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ player }),
-  });
+  const response = await postJson(roomPath(code, "private"), { player });
 
   const data: { view?: unknown; error?: string } | null = await response.json().catch(() => null);
   if (!response.ok || !data) {
     throw new Error(data?.error ?? FALLBACK_ERROR);
   }
   return data.view ?? null;
+}
+
+export async function sendEmote(code: string, player: PlayerCredentials, emoteId: string): Promise<void> {
+  const response = await postJson(roomPath(code, "emote"), { player, emoteId });
+  if (!response.ok) {
+    const data: { error?: string } | null = await response.json().catch(() => null);
+    throw new Error(data?.error ?? FALLBACK_ERROR);
+  }
 }

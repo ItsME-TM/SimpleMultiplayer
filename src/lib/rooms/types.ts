@@ -6,6 +6,8 @@ export type RoomStatus = "waiting" | "playing" | "finished";
 export interface RoomPlayer {
   id: string;
   name: string;
+  /** Store avatar id, for signed-in players. */
+  avatar?: string;
 }
 
 /** Shape of a row in the public `rooms` table. `state` is the game's own state object. */

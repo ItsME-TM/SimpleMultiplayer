@@ -1,19 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { GameBoard } from "@/components/games/GameBoard";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { usePlayer } from "@/hooks/usePlayer";
 import { usePrivateView } from "@/hooks/usePrivateView";
 import { useRoom } from "@/hooks/useRoom";
-import { joinRoom, requestRematch, sendMove } from "@/lib/client/roomsApi";
+import { useRoomEmotes } from "@/hooks/useRoomEmotes";
+import { refreshAccount, useAuth } from "@/lib/client/auth";
+import { joinRoom, requestRematch, sendEmote, sendMove } from "@/lib/client/roomsApi";
 import { getGameInfo } from "@/lib/games/catalog";
 import { PLAYER_COUNT } from "@/lib/games/shared";
 import { getStatusMessage, type StatusTone } from "@/lib/games/status";
 import type { BaseGameState, Seat } from "@/lib/games/types";
 import type { PlayerCredentials, Room } from "@/lib/rooms/types";
+import { EmoteBar } from "./EmoteBar";
 import { JoinPanel } from "./JoinPanel";
 import { PlayersBar } from "./PlayersBar";
 import { RoomCodeChip } from "./RoomCodeChip";
@@ -40,6 +43,34 @@ function findActiveSeat(room: Room<BaseGameState>): Seat | null {
   return state.turnSeat ?? null;
 }
 
+/**
+ * After a game ends, re-reads the signed-in player's coins and returns how many they just won
+ * (null while unknown or nothing was won). The server pays out; this only reports it.
+ */
+function useCoinsEarned(status: Room["status"] | undefined, isSignedIn: boolean, coins: number | undefined) {
+  const coinsBeforeFinish = useRef<number | null>(null);
+  const [earned, setEarned] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!isSignedIn) {
+      return;
+    }
+    if (status === "playing" && coins !== undefined) {
+      coinsBeforeFinish.current = coins;
+      return;
+    }
+    if (status === "finished" && coinsBeforeFinish.current !== null) {
+      const before = coinsBeforeFinish.current;
+      coinsBeforeFinish.current = null;
+      void refreshAccount().then((account) => {
+        setEarned(account && account.coins > before ? account.coins - before : null);
+      });
+    }
+  }, [status, isSignedIn, coins]);
+
+  return status === "finished" ? earned : null;
+}
+
 function CenteredMessage({ children }: { children: ReactNode }) {
   return (
     <Panel className="mx-auto mt-10 w-full max-w-md text-center">
@@ -56,6 +87,9 @@ export function RoomView({ code }: { code: string }) {
   const isSeated = Boolean(room && player && room.players.some((roomPlayer) => roomPlayer.id === player.id));
   const needsPrivateView = Boolean(room && isSeated && getGameInfo(room.game_type).hasPrivateView);
   const privateView = usePrivateView(room, player ?? null, needsPrivateView);
+  const emotes = useRoomEmotes(room?.id);
+  const { session, account } = useAuth();
+  const coinsEarned = useCoinsEarned(room?.status, Boolean(session), account?.coins);
 
   async function runAction(action: () => Promise<Room>) {
     setIsSending(true);
@@ -120,7 +154,15 @@ export function RoomView({ code }: { code: string }) {
         <RoomCodeChip code={room.code} />
       </div>
 
-      <PlayersBar players={room.players} mySeat={mySeat} activeSeat={findActiveSeat(gameRoom)} />
+      <PlayersBar players={room.players} mySeat={mySeat} activeSeat={findActiveSeat(gameRoom)} emotes={emotes} />
+
+      {!isSpectator && room.players.length === PLAYER_COUNT && (
+        <EmoteBar
+          ownedItemIds={account?.ownedItemIds ?? []}
+          isSignedIn={Boolean(session)}
+          onSend={(emoteId) => (player ? sendEmote(code, player, emoteId) : Promise.resolve())}
+        />
+      )}
 
       {isSpectator && roomHasFreeSeat && (
         <JoinPanel
@@ -160,6 +202,16 @@ export function RoomView({ code }: { code: string }) {
             privateView={privateView}
             onMove={(move) => withPlayer((credentials) => sendMove(code, credentials, move))}
           />
+
+          {coinsEarned !== null && (
+            <p className="animate-pop-in text-center font-bold text-warning">🪙 +{coinsEarned} coins!</p>
+          )}
+
+          {room.status === "finished" && !isSpectator && !session && (
+            <p className="text-center text-xs text-muted">
+              <Link href="/account" className="underline">Sign in</Link> to earn coins for wins.
+            </p>
+          )}
 
           {room.status === "finished" && !isSpectator && (
             <Button

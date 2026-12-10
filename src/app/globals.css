@@ -47,3 +47,19 @@ body {
     var(--color-page);
   color: var(--color-ink);
 }
+
+/* Emote bubble: bounce in, wiggle, then fade (timed to useRoomEmotes' 3.5s). */
+@keyframes emote-pop {
+  0% { transform: translateY(8px) scale(0.3); opacity: 0; }
+  12% { transform: translateY(0) scale(1.15); opacity: 1; }
+  20% { transform: scale(1) rotate(0deg); }
+  30% { transform: rotate(-8deg); }
+  40% { transform: rotate(8deg); }
+  50% { transform: rotate(0deg); }
+  85% { opacity: 1; }
+  100% { transform: translateY(-6px); opacity: 0; }
+}
+
+.animate-emote-pop {
+  animation: emote-pop 3.5s ease-out forwards;
+}
