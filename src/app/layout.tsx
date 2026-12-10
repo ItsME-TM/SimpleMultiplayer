@@ -23,13 +23,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans">
-        <header className="mx-auto flex w-full max-w-4xl items-center justify-between px-4 py-5">
+        <header className="mx-auto flex w-full max-w-4xl items-center justify-between px-4 py-3 sm:py-5">
           <Link href="/" className="text-lg font-bold tracking-tight">
             🎲 Simple <span className="text-accent">Multiplayer</span>
           </Link>
           <HeaderAccount />
         </header>
-        <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 pb-12">{children}</main>
+        <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 pb-10 sm:pb-12">{children}</main>
       </body>
     </html>
   );

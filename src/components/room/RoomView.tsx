@@ -19,6 +19,7 @@ import type { PlayerCredentials, Room } from "@/lib/rooms/types";
 import { EmoteBar } from "./EmoteBar";
 import { JoinPanel } from "./JoinPanel";
 import { PlayersBar } from "./PlayersBar";
+import { RoomCodeChip } from "./RoomCodeChip";
 import { SharePanel } from "./SharePanel";
 
 const STATUS_TONE_CLASS: Record<StatusTone, string> = {
@@ -138,19 +139,19 @@ export function RoomView({ code }: { code: string }) {
   const hostName = room.players[0]?.name ?? "A friend";
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <Link href="/" className="text-sm text-muted hover:text-ink">
-            ← All games
-          </Link>
-          <h1 className="text-2xl font-bold">
-            {gameInfo.icon} {gameInfo.name}
-          </h1>
-        </div>
-        <div className="text-sm text-muted">
-          Room <span className="font-mono font-bold tracking-widest text-ink">{room.code}</span>
-        </div>
+    <div className="flex flex-col gap-3 sm:gap-5">
+      <div className="flex items-center gap-2">
+        <Link
+          href="/"
+          aria-label="All games"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line text-muted transition hover:border-accent hover:text-ink"
+        >
+          ←
+        </Link>
+        <h1 className="min-w-0 flex-1 truncate text-lg font-bold sm:text-2xl">
+          <span aria-hidden>{gameInfo.icon}</span> {gameInfo.name}
+        </h1>
+        <RoomCodeChip code={room.code} />
       </div>
 
       <PlayersBar players={room.players} mySeat={mySeat} activeSeat={findActiveSeat(gameRoom)} emotes={emotes} />
@@ -182,8 +183,17 @@ export function RoomView({ code }: { code: string }) {
       {room.status === "waiting" && !isSpectator && <SharePanel code={room.code} />}
 
       {room.status !== "waiting" && (
-        <Panel className="flex flex-col gap-5">
-          <p className={`text-center text-lg font-semibold ${STATUS_TONE_CLASS[status.tone]}`}>{status.text}</p>
+        <Panel className="flex flex-col gap-3 sm:gap-5">
+          <p aria-live="polite" className={`text-center text-base font-semibold sm:text-lg ${STATUS_TONE_CLASS[status.tone]}`}>
+            {status.text}
+          </p>
+
+          {/* Shown next to the board so it is visible without scrolling on phones. */}
+          {actionError && (
+            <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-center text-sm text-danger">
+              {actionError}
+            </p>
+          )}
 
           <GameBoard
             room={room}
@@ -215,7 +225,7 @@ export function RoomView({ code }: { code: string }) {
         </Panel>
       )}
 
-      {actionError && (
+      {room.status === "waiting" && actionError && (
         <p role="alert" className="text-center text-sm text-danger">
           {actionError}
         </p>

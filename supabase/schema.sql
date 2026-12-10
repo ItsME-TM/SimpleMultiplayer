@@ -229,6 +229,22 @@ CREATE POLICY "Anyone can read emotes"
     USING (TRUE);
 
 -- ---------------------------------------------------------------------
+-- Table privileges
+-- Newer Supabase projects no longer grant API roles access to tables
+-- created in the SQL Editor, so grant exactly what the app needs.
+-- RLS above still decides which rows anon can actually see.
+-- ---------------------------------------------------------------------
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+REVOKE ALL ON public.rooms, public.room_private, public.room_emotes,
+    public.profiles, public.owned_items, public.coin_events FROM anon, authenticated;
+GRANT SELECT ON public.rooms, public.room_emotes TO anon, authenticated;
+-- Signed-in users read only their own rows (RLS above).
+GRANT SELECT ON public.profiles, public.owned_items, public.coin_events TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.rooms, public.room_private, public.room_emotes,
+    public.profiles, public.owned_items, public.coin_events TO service_role;
+GRANT USAGE, SELECT ON SEQUENCE public.room_emotes_id_seq, public.coin_events_id_seq TO service_role;
+
+-- ---------------------------------------------------------------------
 -- save_room_update
 -- Purpose : Save a room's public and private data in ONE transaction,
 --           only if nobody else saved it first (optimistic locking).

@@ -16,7 +16,7 @@ interface PlayersBarProps {
 
 export function PlayersBar({ players, mySeat, activeSeat, emotes = {} }: PlayersBarProps) {
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-2 gap-2 sm:gap-3">
       {SEATS.map((seat) => {
         const player = players[seat];
         const isActive = activeSeat === seat;
@@ -27,17 +27,17 @@ export function PlayersBar({ players, mySeat, activeSeat, emotes = {} }: Players
           <div
             key={seat}
             className={
-              "relative flex items-center gap-2.5 rounded-xl border-2 bg-surface-raised px-3 py-2 transition " +
+              "relative flex items-center gap-2 rounded-xl border-2 bg-surface-raised px-3 py-1.5 transition sm:gap-2.5 sm:py-2 " +
               (isActive ? SEAT_BORDER_CLASS[seat] : "border-transparent")
             }
           >
             {player && <AvatarBadge avatarId={player.avatar} size="sm" />}
             <div className="min-w-0">
-              <div className={`text-xs font-semibold uppercase ${SEAT_TEXT_CLASS[seat]}`}>
+              <div className={`text-[11px] font-semibold uppercase sm:text-xs ${SEAT_TEXT_CLASS[seat]}`}>
                 {seat === 0 ? "Host" : "Guest"}
                 {seat === mySeat && " · You"}
               </div>
-              <div className="truncate font-semibold">
+              <div className="truncate text-sm font-semibold sm:text-base">
                 {player ? player.name : <span className="text-muted">Empty seat</span>}
               </div>
             </div>

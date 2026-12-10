@@ -182,7 +182,7 @@ export function ImposterGame() {
                 key={players[playerIndex].id}
                 className="flex items-center gap-3 rounded-xl border border-line bg-surface-raised px-3 py-2"
               >
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-sm font-bold text-white">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-sm font-bold text-on-accent">
                   {order + 1}
                 </span>
                 <span className="font-semibold">{players[playerIndex].name}</span>
