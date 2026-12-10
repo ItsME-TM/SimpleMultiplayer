@@ -1,4 +1,5 @@
-import { moveFailed, ongoingResult, otherSeat, readIntegerField, resultFromScores, shuffled } from "./shared";
+import { moveFailed, ongoingResult, otherSeat, readIntegerField, resultFromScores } from "./shared";
+import { shuffle } from "./random";
 import type { BaseGameState, GameEngine, Seat } from "./types";
 
 export const MEMORY_PAIR_COUNT = 8;
@@ -33,7 +34,7 @@ export interface MemoryMatchMove {
 
 function dealFaces(): number[] {
   const pairs = Array.from({ length: MEMORY_PAIR_COUNT }, (_, faceId) => [faceId, faceId]).flat();
-  return shuffled(pairs);
+  return shuffle(pairs);
 }
 
 /** Flip two cards a turn. A pair stays yours and you go again; most pairs wins. */

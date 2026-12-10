@@ -27,7 +27,8 @@ export type GameType =
   | "color-flood"
   | "sum-to-fifteen"
   | "corner-race"
-  | "word-race";
+  | "word-race"
+  | "bluff-dice";
 
 /** A seat is a player's position in the room: 0 = host, 1 = guest. */
 export type Seat = 0 | 1;

@@ -1,6 +1,7 @@
 import "server-only";
+import { after } from "next/server";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
-import { getGameEngine } from "@/lib/games/catalog";
+import { getGameEngine } from "@/lib/games/engines";
 import { otherSeat, PLAYER_COUNT } from "@/lib/games/shared";
 import type { BaseGameState, GameType, Seat } from "@/lib/games/types";
 import {
@@ -208,7 +209,8 @@ function statusFromState(state: BaseGameState): RoomStatus {
 // ---------------------------------------------------------------------------
 
 export async function createRoom(gameType: GameType, player: PlayerCredentials): Promise<Room<BaseGameState>> {
-  await deleteStaleRooms();
+  // Cleanup is best-effort, so run it after the response instead of making the player wait for it.
+  after(deleteStaleRooms);
 
   const supabase = getSupabaseAdmin();
   const hostSeat: Seat = 0;
