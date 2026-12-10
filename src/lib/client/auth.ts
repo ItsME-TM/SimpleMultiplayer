@@ -1,0 +1,167 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import type { Session } from "@supabase/supabase-js";
+import type { Account } from "@/lib/store/account";
+import { loadSupabaseBrowser, mightHaveSession } from "./supabaseBrowser";
+
+/**
+ * Login state shared by the whole app. Guests never download the Supabase library
+ * just for this: it loads only when a saved login might exist or the player signs in.
+ */
+export interface AuthSnapshot {
+  isLoaded: boolean;
+  session: Session | null;
+  account: Account | null;
+}
+
+const FALLBACK_ERROR = "Something went wrong. Please try again.";
+const SERVER_SNAPSHOT: AuthSnapshot = { isLoaded: false, session: null, account: null };
+
+let snapshot: AuthSnapshot = SERVER_SNAPSHOT;
+let started = false;
+let listening: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+
+function setSnapshot(next: Partial<AuthSnapshot>) {
+  snapshot = { ...snapshot, ...next };
+  listeners.forEach((listener) => listener());
+}
+
+/** Loads the Supabase client and follows sign-in / sign-out events (once). */
+function startListening(): Promise<void> {
+  if (listening) {
+    return listening;
+  }
+  listening = loadSupabaseBrowser()
+    .then(async (client) => {
+      client.auth.onAuthStateChange((_event, session) => {
+        const userChanged = session?.user.id !== snapshot.session?.user.id;
+        setSnapshot({ isLoaded: true, session, account: userChanged ? null : snapshot.account });
+        if (session && userChanged) {
+          // Outside the auth callback, as Supabase recommends.
+          setTimeout(() => void refreshAccount(), 0);
+        }
+      });
+      const { data } = await client.auth.getSession();
+      if (!snapshot.isLoaded || data.session?.user.id !== snapshot.session?.user.id) {
+        setSnapshot({ isLoaded: true, session: data.session });
+        if (data.session) {
+          void refreshAccount();
+        }
+      }
+    })
+    .catch(() => {
+      listening = null;
+      setSnapshot({ isLoaded: true, session: null });
+    });
+  return listening;
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  if (!started) {
+    started = true;
+    if (mightHaveSession()) {
+      void startListening();
+    } else {
+      queueMicrotask(() => setSnapshot({ isLoaded: true }));
+    }
+  }
+  return () => listeners.delete(listener);
+}
+
+export function useAuth(): AuthSnapshot {
+  return useSyncExternalStore(
+    subscribe,
+    () => snapshot,
+    () => SERVER_SNAPSHOT,
+  );
+}
+
+/** The current access token, or null for guests. Sent to the server to link a room seat to the account. */
+export async function getAccessToken(): Promise<string | null> {
+  if (!listening && !snapshot.session) {
+    return null;
+  }
+  await startListening();
+  const client = await loadSupabaseBrowser();
+  const { data } = await client.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
+async function accountRequest(method: "GET" | "POST" | "PATCH", path: string, body?: unknown): Promise<Account> {
+  const accessToken = await getAccessToken();
+  if (!accessToken) {
+    throw new Error("Please sign in first.");
+  }
+  const response = await fetch(path, {
+    method,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data: { account?: Account; error?: string } | null = await response.json().catch(() => null);
+  if (!response.ok || !data?.account) {
+    throw new Error(data?.error ?? FALLBACK_ERROR);
+  }
+  setSnapshot({ account: data.account });
+  return data.account;
+}
+
+export async function refreshAccount(): Promise<Account | null> {
+  try {
+    return await accountRequest("GET", "/api/me");
+  } catch {
+    return null;
+  }
+}
+
+export function buyStoreItem(itemId: string): Promise<Account> {
+  return accountRequest("POST", "/api/store/buy", { itemId });
+}
+
+export function equipAvatar(avatar: string): Promise<Account> {
+  return accountRequest("PATCH", "/api/me", { avatar });
+}
+
+function errorMessage(error: { message: string } | null): void {
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<void> {
+  await startListening();
+  const client = await loadSupabaseBrowser();
+  const { error } = await client.auth.signInWithPassword({ email, password });
+  errorMessage(error);
+}
+
+/** Returns true when the account is ready, false when Supabase emailed a confirmation link first. */
+export async function signUpWithEmail(email: string, password: string): Promise<boolean> {
+  await startListening();
+  const client = await loadSupabaseBrowser();
+  const { data, error } = await client.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: `${window.location.origin}/account` },
+  });
+  errorMessage(error);
+  return Boolean(data.session);
+}
+
+export async function signInWithGoogle(): Promise<void> {
+  await startListening();
+  const client = await loadSupabaseBrowser();
+  const { error } = await client.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: `${window.location.origin}/account` },
+  });
+  errorMessage(error);
+}
+
+export async function signOut(): Promise<void> {
+  const client = await loadSupabaseBrowser();
+  await client.auth.signOut();
+  setSnapshot({ session: null, account: null });
+}

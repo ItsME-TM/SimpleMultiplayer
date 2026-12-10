@@ -14,6 +14,8 @@ import {
   type RoomPlayer,
   type RoomStatus,
 } from "@/lib/rooms/types";
+import { COINS_FOR_DRAW, COINS_FOR_WIN, getStoreItem } from "@/lib/store/catalog";
+import { getAvatarForUser, userOwnsItem } from "./accountService";
 import { RoomError } from "./roomError";
 import { getSupabaseAdmin } from "./supabaseAdmin";
 
@@ -25,11 +27,21 @@ const STALE_ROOM_AGE_MS = 24 * 60 * 60 * 1000;
 const MIN_TOKEN_LENGTH = 16;
 const MAX_TOKEN_LENGTH = 128;
 const UNIQUE_VIOLATION_CODE = "23505";
+const EMOTE_COOLDOWN_MS = 1500;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface RoomPrivateData {
   player_tokens: Record<string, string>;
+  /** playerId -> Supabase Auth user id, for signed-in players only. */
+  player_users: Record<string, string> | null;
   secret: unknown;
+}
+
+/** Coins to give when a game ends (applied by the database in the same save). */
+interface CoinAward {
+  user_id: string;
+  amount: number;
+  reason: "win" | "draw";
 }
 
 interface LoadedRoom {
@@ -43,7 +55,9 @@ interface RoomUpdate {
   players: RoomPlayer[];
   state: BaseGameState;
   playerTokens: Record<string, string>;
+  playerUsers: Record<string, string>;
   secret: unknown;
+  awards?: CoinAward[];
 }
 
 // ---------------------------------------------------------------------------
@@ -122,7 +136,7 @@ async function loadRoom(rawCode: string): Promise<LoadedRoom> {
   // One query so public and private data come from the same snapshot.
   const { data, error } = await supabase
     .from("rooms")
-    .select(`${ROOM_COLUMNS}, room_private(player_tokens, secret)`)
+    .select(`${ROOM_COLUMNS}, room_private(player_tokens, player_users, secret)`)
     .eq("code", code)
     .maybeSingle();
 
@@ -153,7 +167,9 @@ async function trySaveRoom(room: Room<BaseGameState>, update: RoomUpdate): Promi
     p_players: update.players,
     p_state: update.state,
     p_player_tokens: update.playerTokens,
+    p_player_users: update.playerUsers,
     p_secret: update.secret,
+    p_awards: update.awards ?? [],
   });
 
   if (error) {
@@ -204,17 +220,56 @@ function statusFromState(state: BaseGameState): RoomStatus {
   return state.result.status === "ongoing" ? "playing" : "finished";
 }
 
+function playerUsersOf(privateData: RoomPrivateData): Record<string, string> {
+  return privateData.player_users ?? {};
+}
+
+/**
+ * Coins for the move that just ended a game: a win pays the winner, a draw pays both.
+ * Only signed-in players earn, and never when both seats are the same account.
+ */
+function coinAwardsFor(loaded: LoadedRoom, nextState: BaseGameState): CoinAward[] {
+  const { room } = loaded;
+  if (room.state.result.status !== "ongoing" || nextState.result.status === "ongoing") {
+    return [];
+  }
+
+  const playerUsers = playerUsersOf(loaded.privateData);
+  const seatUsers = room.players.map((roomPlayer) => playerUsers[roomPlayer.id] ?? null);
+  if (seatUsers.length < PLAYER_COUNT || (seatUsers[0] !== null && seatUsers[0] === seatUsers[1])) {
+    return [];
+  }
+
+  if (nextState.result.status === "win" && nextState.result.winnerSeat !== null) {
+    const winnerUser = seatUsers[nextState.result.winnerSeat];
+    return winnerUser ? [{ user_id: winnerUser, amount: COINS_FOR_WIN, reason: "win" }] : [];
+  }
+
+  return seatUsers
+    .filter((userId): userId is string => userId !== null)
+    .map((userId) => ({ user_id: userId, amount: COINS_FOR_DRAW, reason: "draw" as const }));
+}
+
+function withAvatar(player: PlayerCredentials, avatar: string | undefined): RoomPlayer {
+  return avatar ? { id: player.id, name: player.name, avatar } : { id: player.id, name: player.name };
+}
+
 // ---------------------------------------------------------------------------
 // Public service API (used by the route handlers)
 // ---------------------------------------------------------------------------
 
-export async function createRoom(gameType: GameType, player: PlayerCredentials): Promise<Room<BaseGameState>> {
+export async function createRoom(
+  gameType: GameType,
+  player: PlayerCredentials,
+  userId: string | null,
+): Promise<Room<BaseGameState>> {
   // Cleanup is best-effort, so run it after the response instead of making the player wait for it.
   after(deleteStaleRooms);
 
   const supabase = getSupabaseAdmin();
   const hostSeat: Seat = 0;
   const { state, secret } = getGameEngine(gameType).createInitialState(hostSeat);
+  const avatar = await getAvatarForUser(userId);
 
   for (let attempt = 1; attempt <= MAX_CODE_ATTEMPTS; attempt++) {
     const { data: room, error } = await supabase
@@ -223,7 +278,7 @@ export async function createRoom(gameType: GameType, player: PlayerCredentials):
         code: generateRoomCode(),
         game_type: gameType,
         status: "waiting",
-        players: [{ id: player.id, name: player.name }],
+        players: [withAvatar(player, avatar)],
         state,
       })
       .select(ROOM_COLUMNS)
@@ -240,6 +295,7 @@ export async function createRoom(gameType: GameType, player: PlayerCredentials):
     const { error: privateError } = await supabase.from("room_private").insert({
       room_id: createdRoom.id,
       player_tokens: { [player.id]: hashToken(player.token) },
+      player_users: userId ? { [player.id]: userId } : {},
       secret,
     });
 
@@ -254,7 +310,12 @@ export async function createRoom(gameType: GameType, player: PlayerCredentials):
   throw new RoomError("Could not find a free room code. Please try again.", 503);
 }
 
-export async function joinRoom(code: string, player: PlayerCredentials): Promise<Room<BaseGameState>> {
+export async function joinRoom(
+  code: string,
+  player: PlayerCredentials,
+  userId: string | null,
+): Promise<Room<BaseGameState>> {
+  const avatar = await getAvatarForUser(userId);
   return updateRoomWithRetry(code, (loaded) => {
     const { room, privateData } = loaded;
     const alreadyInRoom = room.players.some((roomPlayer) => roomPlayer.id === player.id);
@@ -267,7 +328,8 @@ export async function joinRoom(code: string, player: PlayerCredentials): Promise
       throw new RoomError("This room is full.", 409);
     }
 
-    const players = [...room.players, { id: player.id, name: player.name }];
+    const players = [...room.players, withAvatar(player, avatar)];
+    const playerUsers = playerUsersOf(privateData);
     const roomIsFull = players.length === PLAYER_COUNT;
 
     return {
@@ -275,6 +337,7 @@ export async function joinRoom(code: string, player: PlayerCredentials): Promise
       players,
       state: room.state,
       playerTokens: { ...privateData.player_tokens, [player.id]: hashToken(player.token) },
+      playerUsers: userId ? { ...playerUsers, [player.id]: userId } : playerUsers,
       secret: privateData.secret,
     };
   });
@@ -302,7 +365,9 @@ export async function makeMove(code: string, player: PlayerCredentials, move: un
       players: room.players,
       state: outcome.state,
       playerTokens: privateData.player_tokens,
+      playerUsers: playerUsersOf(privateData),
       secret: outcome.secret,
+      awards: coinAwardsFor(loaded, outcome.state),
     };
   });
 }
@@ -326,6 +391,7 @@ export async function startRematch(code: string, player: PlayerCredentials): Pro
       players: room.players,
       state,
       playerTokens: privateData.player_tokens,
+      playerUsers: playerUsersOf(privateData),
       secret,
     };
   });
@@ -337,4 +403,43 @@ export async function getPrivateView(code: string, player: PlayerCredentials): P
   const seat = requireSeat(loaded, player);
   const engine = getGameEngine(loaded.room.game_type);
   return engine.getPrivateView ? engine.getPrivateView(loaded.privateData.secret, seat) : null;
+}
+
+/**
+ * Sends an emote to the room. Only seated players may send, only emotes they own
+ * (free ones for guests), and at most one every EMOTE_COOLDOWN_MS.
+ */
+export async function sendEmote(code: string, player: PlayerCredentials, emoteId: unknown): Promise<void> {
+  const emote = getStoreItem(emoteId);
+  if (!emote || emote.kind !== "emote") {
+    throw new RoomError("Unknown emote.", 400);
+  }
+
+  const loaded = await loadRoom(code);
+  const seat = requireSeat(loaded, player);
+  const userId = playerUsersOf(loaded.privateData)[player.id] ?? null;
+  if (!(await userOwnsItem(userId, emote.id))) {
+    throw new RoomError("Unlock this emote in the store first.", 403);
+  }
+
+  const supabase = getSupabaseAdmin();
+  const { data: lastEmote, error: lastError } = await supabase
+    .from("room_emotes")
+    .select("created_at")
+    .eq("room_id", loaded.room.id)
+    .eq("seat", seat)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (lastError) {
+    throw new RoomError("Could not send the emote.", 500, lastError.message);
+  }
+  if (lastEmote && Date.now() - new Date(lastEmote.created_at as string).getTime() < EMOTE_COOLDOWN_MS) {
+    throw new RoomError("Easy there! Wait a moment between emotes.", 429);
+  }
+
+  const { error } = await supabase.from("room_emotes").insert({ room_id: loaded.room.id, seat, emote_id: emote.id });
+  if (error) {
+    throw new RoomError("Could not send the emote.", 500, error.message);
+  }
 }

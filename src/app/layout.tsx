@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import { HeaderAccount } from "@/components/account/HeaderAccount";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -15,7 +16,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Simple Multiplayer - free games with friends",
-  description: "Play Tic-Tac-Toe, Connect Four and Rock Paper Scissors with a friend in real time. No sign-up.",
+  description: "Play 30+ two-player games with a friend in real time. Play as a guest, or sign in to win coins for avatars and emotes.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -26,7 +27,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Link href="/" className="text-lg font-bold tracking-tight">
             🎲 Simple <span className="text-accent">Multiplayer</span>
           </Link>
-          <span className="text-xs text-muted">Free · No sign-up</span>
+          <HeaderAccount />
         </header>
         <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 pb-12">{children}</main>
       </body>
