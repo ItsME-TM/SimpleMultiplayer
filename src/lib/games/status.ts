@@ -33,7 +33,12 @@ function finishedMessage(room: Room<BaseGameState>, mySeat: Seat | null): Status
   return { text: `${playerName(room, result.winnerSeat)} wins this time.`, tone: "bad" };
 }
 
-function rockPaperScissorsMessage(room: Room<RockPaperScissorsState>, mySeat: Seat | null): StatusMessage {
+/** Games where both players secretly choose each round (Rock Paper Scissors, Tug of War, Prize Bid). */
+type SecretRoundState = Pick<RockPaperScissorsState, "hasChosen" | "round">;
+
+const SECRET_ROUND_GAMES = new Set(["rock-paper-scissors", "tug-of-war", "prize-bid"]);
+
+function secretRoundMessage(room: Room<SecretRoundState>, mySeat: Seat | null): StatusMessage {
   const { hasChosen, round } = room.state;
   if (mySeat === null) {
     return { text: `Round ${round}: players are picking…`, tone: "neutral" };
@@ -66,8 +71,8 @@ export function getStatusMessage(room: Room<BaseGameState>, mySeat: Seat | null)
   if (room.status === "finished") {
     return finishedMessage(room, mySeat);
   }
-  if (room.game_type === "rock-paper-scissors") {
-    return rockPaperScissorsMessage(room as Room<RockPaperScissorsState>, mySeat);
+  if (SECRET_ROUND_GAMES.has(room.game_type)) {
+    return secretRoundMessage(room as unknown as Room<SecretRoundState>, mySeat);
   }
   if (room.game_type === "number-duel") {
     const state = room.state as NumberDuelState;

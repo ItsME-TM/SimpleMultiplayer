@@ -1,0 +1,76 @@
+"use client";
+
+import { Button } from "@/components/ui/Button";
+import { SEAT_BORDER_CLASS, SEAT_TEXT_CLASS } from "@/lib/games/seatStyles";
+import { handTotal, TWENTY_ONE_TARGET, type PlayingCard, type TwentyOneMove, type TwentyOneState } from "@/lib/games/twentyOne";
+import type { Seat } from "@/lib/games/types";
+import { isMyTurn, seatName } from "./boardHelpers";
+import type { GameBoardProps } from "./gameBoardProps";
+
+const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+const SUITS = ["♠", "♥", "♦", "♣"];
+const SEATS: Seat[] = [0, 1];
+
+function Card({ card }: { card: PlayingCard }) {
+  const suit = Math.floor(card / 13);
+  const isRed = suit === 1 || suit === 2;
+  return (
+    <span
+      className={
+        "animate-pop-in flex h-20 w-14 flex-col justify-between rounded-lg border border-black/20 bg-white p-1 text-lg font-bold shadow " +
+        (isRed ? "text-red-600" : "text-slate-900")
+      }
+    >
+      <span>{RANKS[card % 13]}</span>
+      <span className="self-end text-2xl leading-none">{SUITS[suit]}</span>
+    </span>
+  );
+}
+
+export function TwentyOneBoard({ room, mySeat, isSending, onMove }: GameBoardProps<TwentyOneState>) {
+  const { hands, standing } = room.state;
+  const myTurn = isMyTurn(room, mySeat) && !isSending;
+  const hit: TwentyOneMove = { action: "hit" };
+  const stand: TwentyOneMove = { action: "stand" };
+  // Show your own hand at the bottom.
+  const seatsInOrder = mySeat === 0 ? [...SEATS].reverse() : SEATS;
+
+  return (
+    <div className="flex flex-col items-center gap-4">
+      {seatsInOrder.map((seat) => {
+        const total = handTotal(hands[seat]);
+        const isBust = total > TWENTY_ONE_TARGET;
+        return (
+          <div key={seat} className={`w-full max-w-md rounded-2xl border-2 bg-emerald-900/40 p-3 ${SEAT_BORDER_CLASS[seat]}`}>
+            <div className="mb-2 flex justify-between text-sm">
+              <span className={SEAT_TEXT_CLASS[seat]}>{seatName(room, mySeat, seat)}</span>
+              <span className={isBust ? "font-bold text-danger" : "font-bold"}>
+                {total}
+                {isBust ? " · bust!" : standing[seat] ? " · standing" : ""}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {hands[seat].map((card) => (
+                <Card key={card} card={card} />
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      {mySeat !== null && room.status === "playing" && (
+        <div className="flex gap-3">
+          <Button disabled={!myTurn} onClick={() => onMove(hit)}>
+            Hit
+          </Button>
+          <Button variant="secondary" disabled={!myTurn} onClick={() => onMove(stand)}>
+            Stand
+          </Button>
+        </div>
+      )}
+      <p className="text-xs text-muted">
+        Take turns drawing (hit) or stopping (stand). Go over 21 and you lose. When both stand, the higher total wins. Aces
+        count 1 or 11.
+      </p>
+    </div>
+  );
+}

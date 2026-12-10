@@ -3,7 +3,10 @@
 Free, real-time 2-player games with friends. No sign-up: pick a name, create a room, share the link.
 
 **Games:** Tic-Tac-Toe · Connect Four · Rock Paper Scissors (secret picks, first to 3) · Dots & Boxes ·
-Five in a Row · Last Stick · Number Duel (hidden numbers) · Memory Match · Hidden Fleet (hidden ships)
+Five in a Row · Last Stick · Number Duel (hidden numbers) · Memory Match · Hidden Fleet (hidden ships) ·
+Reversi · Checkers · Mancala · Ultimate Tic-Tac-Toe · Hex · Nine Men's Morris · Isolation · Domineering ·
+Fox & Hounds · Chomp · Pig · Snakes & Ladders · Twenty-One Duel · Gem Hunt · Tug of War · Prize Bid ·
+Color Flood · Sum to Fifteen · Corner Race · Word Race
 
 **Stack:** Next.js 16 (App Router, TypeScript, Tailwind v4) + Supabase (Postgres + Realtime). Both have free tiers.
 
