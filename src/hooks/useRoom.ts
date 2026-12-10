@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getSupabaseBrowser } from "@/lib/client/supabaseBrowser";
+import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
+import { loadSupabaseBrowser } from "@/lib/client/supabaseBrowser";
 import { ROOM_COLUMNS, type Room } from "@/lib/rooms/types";
 
 /**
@@ -23,10 +24,14 @@ export function useRoom(code: string) {
   }, []);
 
   useEffect(() => {
-    const supabase = getSupabaseBrowser();
     let isActive = true;
+    let supabase: SupabaseClient | null = null;
+    let channel: RealtimeChannel | null = null;
 
     async function fetchRoom() {
+      if (!supabase) {
+        return;
+      }
       const { data, error } = await supabase.from("rooms").select(ROOM_COLUMNS).eq("code", code).maybeSingle();
       if (!isActive) {
         return;
@@ -43,33 +48,47 @@ export function useRoom(code: string) {
       applyRoomUpdate(data as unknown as Room);
     }
 
-    const channel = supabase
-      .channel(`room-${code}`)
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "rooms", filter: `code=eq.${code}` },
-        (payload) => applyRoomUpdate(payload.new as Room),
-      )
-      .subscribe((status) => {
-        // Re-fetch after (re)connecting so we never miss an update made while offline.
-        if (status === "SUBSCRIBED") {
-          void fetchRoom();
-        }
-      });
-
     // Phones pause background tabs; refresh when the player comes back.
     function handleVisibilityChange() {
       if (document.visibilityState === "visible") {
         void fetchRoom();
       }
     }
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    void fetchRoom();
+
+    loadSupabaseBrowser()
+      .then((client) => {
+        if (!isActive) {
+          return;
+        }
+        supabase = client;
+        channel = client
+          .channel(`room-${code}`)
+          .on(
+            "postgres_changes",
+            { event: "UPDATE", schema: "public", table: "rooms", filter: `code=eq.${code}` },
+            (payload) => applyRoomUpdate(payload.new as Room),
+          )
+          .subscribe((status) => {
+            // Re-fetch after (re)connecting so we never miss an update made while offline.
+            if (status === "SUBSCRIBED") {
+              void fetchRoom();
+            }
+          });
+        document.addEventListener("visibilitychange", handleVisibilityChange);
+        void fetchRoom();
+      })
+      .catch(() => {
+        if (isActive) {
+          setLoadError("Could not connect. Check your connection and refresh.");
+        }
+      });
 
     return () => {
       isActive = false;
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      void supabase.removeChannel(channel);
+      if (supabase && channel) {
+        void supabase.removeChannel(channel);
+      }
     };
   }, [code, applyRoomUpdate]);
 

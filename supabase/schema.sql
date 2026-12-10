@@ -26,7 +26,7 @@ CREATE TABLE public.rooms (
                     'chomp', 'pig', 'snakes-and-ladders',
                     'twenty-one', 'gem-hunt', 'tug-of-war',
                     'prize-bid', 'color-flood', 'sum-to-fifteen',
-                    'corner-race', 'word-race'
+                    'corner-race', 'word-race', 'bluff-dice'
                 )),
     status      TEXT        NOT NULL DEFAULT 'waiting'
                 CHECK (status IN ('waiting', 'playing', 'finished')),

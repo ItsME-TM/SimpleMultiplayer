@@ -12,6 +12,24 @@ import { GAME_CATALOG } from "@/lib/games/catalog";
 import type { GameType } from "@/lib/games/types";
 import { normalizeRoomCode, PLAYER_NAME_MAX_LENGTH, ROOM_CODE_LENGTH } from "@/lib/rooms/types";
 
+/** One-phone party games. They run entirely in the browser, so they live on their own pages, not in rooms. */
+const PARTY_GAMES = [
+  {
+    href: "/imposter",
+    icon: "🕵️",
+    label: "Party · 3 to 20 players · one phone",
+    name: "Word Imposter",
+    tagline: "Everyone knows the secret word except the imposter. Give hints, find the faker.",
+  },
+  {
+    href: "/charades",
+    icon: "🎭",
+    label: "Party · 2 to 4 teams · one phone",
+    name: "Charades Rush",
+    tagline: "Act out or describe as many words as you can before the timer runs out.",
+  },
+];
+
 export function HomeView() {
   const router = useRouter();
   const { player, isLoaded, savePlayerName } = usePlayer();
@@ -77,22 +95,25 @@ export function HomeView() {
         />
       </Panel>
 
-      <Link
-        href="/imposter"
-        className="group flex items-center gap-4 rounded-2xl border border-accent/60 bg-accent/10 p-5 shadow-xl transition hover:border-accent hover:bg-accent/20"
-      >
-        <div className="text-4xl">🕵️</div>
-        <div className="flex-1">
-          <p className="text-xs font-semibold uppercase tracking-wider text-accent">Party game · 3 to 20 players · one phone</p>
-          <h2 className="text-lg font-bold">Word Imposter</h2>
-          <p className="text-sm text-muted">
-            Everyone knows the secret word except the imposter. Give hints, find the faker.
-          </p>
-        </div>
-        <span className="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white group-hover:bg-accent-strong">
-          Play
-        </span>
-      </Link>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {PARTY_GAMES.map((game) => (
+          <Link
+            key={game.href}
+            href={game.href}
+            className="group flex items-center gap-4 rounded-2xl border border-accent/60 bg-accent/10 p-5 shadow-xl transition hover:border-accent hover:bg-accent/20"
+          >
+            <div className="text-4xl">{game.icon}</div>
+            <div className="flex-1">
+              <p className="text-xs font-semibold uppercase tracking-wider text-accent">{game.label}</p>
+              <h2 className="text-lg font-bold">{game.name}</h2>
+              <p className="text-sm text-muted">{game.tagline}</p>
+            </div>
+            <span className="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white group-hover:bg-accent-strong">
+              Play
+            </span>
+          </Link>
+        ))}
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
         {GAME_CATALOG.map((game) => (

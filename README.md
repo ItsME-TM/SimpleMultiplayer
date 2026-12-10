@@ -6,7 +6,9 @@ Free, real-time 2-player games with friends. No sign-up: pick a name, create a r
 Five in a Row · Last Stick · Number Duel (hidden numbers) · Memory Match · Hidden Fleet (hidden ships) ·
 Reversi · Checkers · Mancala · Ultimate Tic-Tac-Toe · Hex · Nine Men's Morris · Isolation · Domineering ·
 Fox & Hounds · Chomp · Pig · Snakes & Ladders · Twenty-One Duel · Gem Hunt · Tug of War · Prize Bid ·
-Color Flood · Sum to Fifteen · Corner Race · Word Race
+Color Flood · Sum to Fifteen · Corner Race · Word Race · Bluff Dice (hidden dice)
+
+**One-phone party games:** Word Imposter (3-20 players) · Charades Rush (2-4 teams)
 
 **Stack:** Next.js 16 (App Router, TypeScript, Tailwind v4) + Supabase (Postgres + Realtime). Both have free tiers.
 
@@ -56,8 +58,8 @@ Browser ──POST /api/rooms/...──▶ Next.js route ─▶ roomService ─�
 ## Adding a game
 
 1. Write an engine in `src/lib/games/yourGame.ts` implementing `GameEngine` (see `ticTacToe.ts`).
-2. Register it in `src/lib/games/catalog.ts` and add its type to `GameType`.
-3. Add a board component in `src/components/games/` and a case in `GameBoard.tsx`.
+2. Add its display info to `src/lib/games/catalog.ts`, its engine to `src/lib/games/engines.ts` (server-only), and its type to `GameType`.
+3. Add a board component in `src/components/games/` and an entry in the `BOARDS` map in `GameBoard.tsx` (each board is lazy-loaded).
 4. Add the type to the `game_type` CHECK in `supabase/schema.sql`.
 5. If players need to see their own secret data, add `getPrivateView` to the engine and set `hasPrivateView` in the catalog.
 
