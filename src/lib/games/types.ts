@@ -7,7 +7,27 @@ export type GameType =
   | "last-stick"
   | "number-duel"
   | "memory-match"
-  | "hidden-fleet";
+  | "hidden-fleet"
+  | "reversi"
+  | "checkers"
+  | "mancala"
+  | "ultimate-tic-tac-toe"
+  | "hex"
+  | "nine-mens-morris"
+  | "isolation"
+  | "domineering"
+  | "fox-and-hounds"
+  | "chomp"
+  | "pig"
+  | "snakes-and-ladders"
+  | "twenty-one"
+  | "gem-hunt"
+  | "tug-of-war"
+  | "prize-bid"
+  | "color-flood"
+  | "sum-to-fifteen"
+  | "corner-race"
+  | "word-race";
 
 /** A seat is a player's position in the room: 0 = host, 1 = guest. */
 export type Seat = 0 | 1;
