@@ -1,4 +1,13 @@
-export type GameType = "tic-tac-toe" | "connect-four" | "rock-paper-scissors";
+export type GameType =
+  | "tic-tac-toe"
+  | "connect-four"
+  | "rock-paper-scissors"
+  | "dots-and-boxes"
+  | "five-in-a-row"
+  | "last-stick"
+  | "number-duel"
+  | "memory-match"
+  | "hidden-fleet";
 
 /** A seat is a player's position in the room: 0 = host, 1 = guest. */
 export type Seat = 0 | 1;
@@ -32,4 +41,9 @@ export interface GameSetup<TState, TSecret> {
 export interface GameEngine<TState extends BaseGameState, TSecret> {
   createInitialState(startingSeat: Seat): GameSetup<TState, TSecret>;
   applyMove(state: TState, secret: TSecret, seat: Seat, move: unknown): MoveOutcome<TState, TSecret>;
+  /**
+   * Optional: the part of the secret one player is allowed to see (e.g. their own ships).
+   * Served only to that player, after their token is checked.
+   */
+  getPrivateView?(secret: TSecret, seat: Seat): unknown;
 }

@@ -16,7 +16,11 @@ CREATE TABLE public.rooms (
     id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     code        TEXT        NOT NULL UNIQUE,
     game_type   TEXT        NOT NULL
-                CHECK (game_type IN ('tic-tac-toe', 'connect-four', 'rock-paper-scissors')),
+                CHECK (game_type IN (
+                    'tic-tac-toe', 'connect-four', 'rock-paper-scissors',
+                    'dots-and-boxes', 'five-in-a-row', 'last-stick',
+                    'number-duel', 'memory-match', 'hidden-fleet'
+                )),
     status      TEXT        NOT NULL DEFAULT 'waiting'
                 CHECK (status IN ('waiting', 'playing', 'finished')),
     players     JSONB       NOT NULL DEFAULT '[]'::JSONB,
@@ -31,7 +35,8 @@ CREATE INDEX rooms_updated_at_idx ON public.rooms (updated_at);
 -- ---------------------------------------------------------------------
 -- room_private: data players must never see
 --   player_tokens : { "<playerId>": "<sha256 of player token>" }
---   secret        : hidden game data (e.g. rock-paper-scissors picks)
+--   secret        : hidden game data (e.g. rock-paper-scissors picks,
+--                   number-duel numbers, memory-match layout, hidden-fleet ships)
 -- ---------------------------------------------------------------------
 CREATE TABLE public.room_private (
     room_id        UUID  PRIMARY KEY REFERENCES public.rooms (id) ON DELETE CASCADE,
