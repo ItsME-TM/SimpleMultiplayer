@@ -1,22 +1,26 @@
 @import "tailwindcss";
 
 /*
- * App theme. Use these as Tailwind classes, e.g. bg-surface, text-muted, border-line, bg-seat-0.
- * Seat 0 = host (rose), seat 1 = guest (sky) - used consistently across every game.
+ * App theme: "Deep Ocean" - cool navy surfaces with a cyan accent.
+ * Use these as Tailwind classes, e.g. bg-surface, text-muted, border-line, bg-seat-0.
+ * Seat 0 = host (coral), seat 1 = guest (violet): a pair most colour-blind players can tell apart,
+ * and neither clashes with the cyan accent or the yellow win highlight.
+ * Text on bg-accent must use text-on-accent: white on bright cyan is too low-contrast.
  */
 @theme {
-  --color-page: #0e0f22;
-  --color-surface: #181a36;
-  --color-surface-raised: #23264b;
-  --color-line: #33376a;
-  --color-ink: #eef0ff;
-  --color-muted: #9ba1d4;
-  --color-accent: #8b5cf6;
-  --color-accent-strong: #7c3aed;
-  --color-seat-0: #fb7185;
-  --color-seat-1: #38bdf8;
-  --color-success: #34d399;
-  --color-warning: #fbbf24;
+  --color-page: #06101c;
+  --color-surface: #0c1a2b;
+  --color-surface-raised: #13263b;
+  --color-line: #1f3a55;
+  --color-ink: #e6f3ff;
+  --color-muted: #8aa6c4;
+  --color-accent: #22d3ee;
+  --color-accent-strong: #06b6d4;
+  --color-on-accent: #032029;
+  --color-seat-0: #ff8a6b;
+  --color-seat-1: #a78bfa;
+  --color-success: #4ade80;
+  --color-warning: #facc15;
   --color-danger: #f87171;
 
   --font-sans: var(--font-geist-sans);
@@ -38,8 +42,8 @@
 
 body {
   background:
-    radial-gradient(circle at 15% 0%, rgb(139 92 246 / 0.18), transparent 40%),
-    radial-gradient(circle at 85% 100%, rgb(56 189 248 / 0.12), transparent 40%),
+    radial-gradient(circle at 15% 0%, rgb(34 211 238 / 0.14), transparent 40%),
+    radial-gradient(circle at 85% 100%, rgb(167 139 250 / 0.10), transparent 40%),
     var(--color-page);
   color: var(--color-ink);
 }

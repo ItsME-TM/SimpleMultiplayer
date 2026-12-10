@@ -12,7 +12,7 @@ interface PlayersBarProps {
 
 export function PlayersBar({ players, mySeat, activeSeat }: PlayersBarProps) {
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-2 gap-2 sm:gap-3">
       {SEATS.map((seat) => {
         const player = players[seat];
         const isActive = activeSeat === seat;
@@ -21,15 +21,15 @@ export function PlayersBar({ players, mySeat, activeSeat }: PlayersBarProps) {
           <div
             key={seat}
             className={
-              "rounded-xl border-2 bg-surface-raised px-3 py-2 transition " +
+              "rounded-xl border-2 bg-surface-raised px-3 py-1.5 transition sm:py-2 " +
               (isActive ? SEAT_BORDER_CLASS[seat] : "border-transparent")
             }
           >
-            <div className={`text-xs font-semibold uppercase ${SEAT_TEXT_CLASS[seat]}`}>
+            <div className={`text-[11px] font-semibold uppercase sm:text-xs ${SEAT_TEXT_CLASS[seat]}`}>
               {seat === 0 ? "Host" : "Guest"}
               {seat === mySeat && " · You"}
             </div>
-            <div className="truncate font-semibold">{player ? player.name : <span className="text-muted">Empty seat</span>}</div>
+            <div className="truncate text-sm font-semibold sm:text-base">{player ? player.name : <span className="text-muted">Empty seat</span>}</div>
           </div>
         );
       })}

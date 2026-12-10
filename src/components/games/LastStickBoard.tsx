@@ -37,7 +37,7 @@ export function LastStickBoard({ room, mySeat, isSending, onMove }: GameBoardPro
     <div className="flex flex-col items-center gap-5">
       <div className="flex flex-col items-center gap-3">
         {rows.map((sticksLeft, row) => (
-          <div key={row} className="flex min-h-14 items-center justify-center gap-2">
+          <div key={row} className="flex min-h-14 items-center justify-center gap-0.5 sm:gap-1">
             {Array.from({ length: LAST_STICK_START_ROWS[row] }, (_, position) => {
               const isTaken = position >= sticksLeft;
               // Clicking a stick selects it and every stick to its right in that row.
@@ -52,15 +52,20 @@ export function LastStickBoard({ room, mySeat, isSending, onMove }: GameBoardPro
                   aria-label={`Row ${row + 1}, stick ${position + 1}`}
                   disabled={!canSelect}
                   onClick={() => setSelection({ row, count: countFromHere })}
-                  className={
-                    "h-14 w-3 rounded-full transition " +
-                    (isTaken
-                      ? "bg-line/20"
-                      : isSelected
-                        ? "-translate-y-2 bg-warning"
-                        : `bg-amber-200 ${canSelect ? "cursor-pointer hover:bg-accent" : "cursor-default"}`)
-                  }
-                />
+                  // The button is wider than the stick so it is easy to tap on a phone.
+                  className={`group flex h-16 w-9 items-center justify-center ${canSelect ? "cursor-pointer" : "cursor-default"}`}
+                >
+                  <span
+                    className={
+                      "h-14 w-3 rounded-full transition " +
+                      (isTaken
+                        ? "bg-line/20"
+                        : isSelected
+                          ? "-translate-y-2 bg-warning"
+                          : `bg-amber-200 ${canSelect ? "group-hover:bg-accent" : ""}`)
+                    }
+                  />
+                </button>
               );
             })}
           </div>

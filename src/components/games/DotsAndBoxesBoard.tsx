@@ -37,12 +37,17 @@ export function DotsAndBoxesBoard({ room, mySeat, isSending, onMove }: GameBoard
         aria-label={`Draw ${orientation === "h" ? "horizontal" : "vertical"} line ${index + 1}`}
         disabled={!canPlay}
         onClick={() => onMove(move)}
-        className={`group flex items-center justify-center h-full w-full ${canPlay ? "cursor-pointer" : "cursor-default"}`}
+        className={
+          // The visible line is thin, so an invisible ::before strip widens the tap area to about 40px.
+          "group relative z-10 flex h-full w-full items-center justify-center before:absolute before:content-[''] " +
+          (orientation === "h" ? "before:inset-x-0 before:-inset-y-3.5 " : "before:inset-y-0 before:-inset-x-3.5 ") +
+          (canPlay ? "cursor-pointer" : "cursor-default")
+        }
       >
         <span
           className={
             "rounded-full transition " +
-            (orientation === "h" ? "h-1.5 w-full " : "h-full w-1.5 ") +
+            (orientation === "h" ? "h-2 w-full " : "h-full w-2 ") +
             (owner !== null
               ? `${SEAT_BACKGROUND_CLASS[owner]} ${isLast ? "ring-2 ring-warning" : ""}`
               : canPlay

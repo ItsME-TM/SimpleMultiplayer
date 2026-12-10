@@ -68,6 +68,17 @@ CREATE POLICY "Anyone can read rooms"
 -- room_private has no policies at all: only the server's secret key can use it.
 
 -- ---------------------------------------------------------------------
+-- Table privileges
+-- Newer Supabase projects no longer grant API roles access to tables
+-- created in the SQL Editor, so grant exactly what the app needs.
+-- RLS above still decides which rows anon can actually see.
+-- ---------------------------------------------------------------------
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+REVOKE ALL ON public.rooms, public.room_private FROM anon, authenticated;
+GRANT SELECT ON public.rooms TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.rooms, public.room_private TO service_role;
+
+-- ---------------------------------------------------------------------
 -- save_room_update
 -- Purpose : Save a room's public and private data in ONE transaction,
 --           only if nobody else saved it first (optimistic locking).

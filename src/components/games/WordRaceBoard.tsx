@@ -49,7 +49,7 @@ export function WordRaceBoard({ room, mySeat, isSending, onMove }: GameBoardProp
                   className={
                     "h-11 w-8 rounded-md text-sm font-bold uppercase transition sm:w-9 " +
                     (used ? (isHit ? "bg-success/40 text-ink" : "bg-transparent text-muted/40") : "bg-surface-raised") +
-                    (canPlay ? " cursor-pointer hover:bg-accent" : " cursor-default")
+                    (canPlay ? " cursor-pointer hover:bg-accent hover:text-on-accent" : " cursor-default")
                   }
                 >
                   {letter}

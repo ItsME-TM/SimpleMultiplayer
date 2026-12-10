@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { TextInput } from "@/components/ui/TextInput";
 import { usePlayer } from "@/hooks/usePlayer";
 import { createRoom } from "@/lib/client/roomsApi";
-import { GAME_CATALOG } from "@/lib/games/catalog";
+import { GAME_CATALOG, GAME_CATEGORIES, type GameCategory, type GameInfo } from "@/lib/games/catalog";
 import type { GameType } from "@/lib/games/types";
 import { normalizeRoomCode, PLAYER_NAME_MAX_LENGTH, ROOM_CODE_LENGTH } from "@/lib/rooms/types";
 
@@ -17,45 +17,77 @@ const PARTY_GAMES = [
   {
     href: "/imposter",
     icon: "🕵️",
-    label: "Party · 3 to 20 players · one phone",
+    label: "3 to 20 players · one phone",
     name: "Word Imposter",
     tagline: "Everyone knows the secret word except the imposter. Give hints, find the faker.",
   },
   {
     href: "/charades",
     icon: "🎭",
-    label: "Party · 2 to 4 teams · one phone",
+    label: "2 to 4 teams · one phone",
     name: "Charades Rush",
     tagline: "Act out or describe as many words as you can before the timer runs out.",
   },
 ];
 
+const NAME_REQUIRED_MESSAGE = "Enter your name first, so your friend knows who's playing.";
+
+function chipClass(isActive: boolean): string {
+  return (
+    "shrink-0 rounded-full border px-3.5 py-2 text-sm transition " +
+    (isActive ? "border-accent bg-accent/25 text-ink" : "border-line text-muted hover:border-accent")
+  );
+}
+
+function matchesSearch(game: GameInfo, search: string): boolean {
+  const query = search.trim().toLowerCase();
+  if (query.length === 0) {
+    return true;
+  }
+  return game.name.toLowerCase().includes(query) || game.tagline.toLowerCase().includes(query);
+}
+
 export function HomeView() {
   const router = useRouter();
   const { player, isLoaded, savePlayerName } = usePlayer();
+  const nameInputRef = useRef<HTMLInputElement>(null);
   // null = the player hasn't typed yet, so we show the saved name.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [joinCode, setJoinCode] = useState("");
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState<GameCategory | null>(null);
   const [creatingGame, setCreatingGame] = useState<GameType | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const nameValue = nameDraft ?? player?.name ?? "";
   const hasName = nameValue.trim().length > 0;
+  const visibleGames = GAME_CATALOG.filter(
+    (game) => (category === null || game.category === category) && matchesSearch(game, search),
+  );
+
+  /** The name field sits at the top of a long page, so bring it into view instead of failing silently. */
+  function askForName() {
+    setNameError(NAME_REQUIRED_MESSAGE);
+    nameInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    nameInputRef.current?.focus({ preventScroll: true });
+  }
 
   async function handleCreate(gameType: GameType) {
     if (!hasName) {
-      setErrorMessage("Enter your name first.");
+      askForName();
       return;
     }
 
-    setErrorMessage(null);
+    setCreateError(null);
     setCreatingGame(gameType);
     try {
       const credentials = savePlayerName(nameValue);
       const room = await createRoom(gameType, credentials);
       router.push(`/room/${room.code}`);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Could not create the room.");
+      setCreateError(error instanceof Error ? error.message : "Could not create the room.");
       setCreatingGame(null);
     }
   }
@@ -64,7 +96,7 @@ export function HomeView() {
     event.preventDefault();
     const code = normalizeRoomCode(joinCode);
     if (code.length !== ROOM_CODE_LENGTH) {
-      setErrorMessage(`Room codes are ${ROOM_CODE_LENGTH} characters.`);
+      setJoinError(`Room codes are ${ROOM_CODE_LENGTH} characters, like ABC123.`);
       return;
     }
     if (hasName) {
@@ -74,88 +106,175 @@ export function HomeView() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="pt-6 text-center sm:pt-10">
-        <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">
+    <div className="flex flex-col gap-5 sm:gap-6">
+      <div className="pt-2 text-center sm:pt-8">
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl">
           Play with a friend. <span className="text-accent">Right now.</span>
         </h1>
-        <p className="mt-3 text-muted">Pick a game, share the link, and play live. No account needed.</p>
+        <p className="mt-2 text-sm text-muted sm:mt-3 sm:text-base">
+          Pick a game, share the link, and play live. No account needed.
+        </p>
       </div>
 
-      <Panel>
-        <label htmlFor="player-name" className="mb-2 block text-sm font-semibold">
-          Your name
-        </label>
-        <TextInput
-          id="player-name"
-          placeholder={isLoaded ? "e.g. Alex" : "Loading…"}
-          maxLength={PLAYER_NAME_MAX_LENGTH}
-          value={nameValue}
-          onChange={(event) => setNameDraft(event.target.value)}
-        />
-      </Panel>
+      <Panel className="grid gap-4 sm:grid-cols-2 sm:gap-6">
+        <div>
+          <label htmlFor="player-name" className="mb-2 block text-sm font-semibold">
+            1. Your name
+          </label>
+          <TextInput
+            ref={nameInputRef}
+            id="player-name"
+            placeholder={isLoaded ? "e.g. Alex" : "Loading…"}
+            maxLength={PLAYER_NAME_MAX_LENGTH}
+            autoComplete="nickname"
+            value={nameValue}
+            aria-invalid={nameError !== null}
+            aria-describedby={nameError ? "player-name-error" : undefined}
+            className={nameError ? "border-danger" : ""}
+            onChange={(event) => {
+              setNameDraft(event.target.value);
+              setNameError(null);
+            }}
+          />
+          {nameError && (
+            <p id="player-name-error" role="alert" className="mt-2 text-sm text-danger">
+              {nameError}
+            </p>
+          )}
+        </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        {PARTY_GAMES.map((game) => (
-          <Link
-            key={game.href}
-            href={game.href}
-            className="group flex items-center gap-4 rounded-2xl border border-accent/60 bg-accent/10 p-5 shadow-xl transition hover:border-accent hover:bg-accent/20"
-          >
-            <div className="text-4xl">{game.icon}</div>
-            <div className="flex-1">
-              <p className="text-xs font-semibold uppercase tracking-wider text-accent">{game.label}</p>
-              <h2 className="text-lg font-bold">{game.name}</h2>
-              <p className="text-sm text-muted">{game.tagline}</p>
-            </div>
-            <span className="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white group-hover:bg-accent-strong">
-              Play
-            </span>
-          </Link>
-        ))}
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        {GAME_CATALOG.map((game) => (
-          <Panel key={game.type} className="flex flex-col gap-3">
-            <div className="text-3xl">{game.icon}</div>
-            <div>
-              <h2 className="text-lg font-bold">{game.name}</h2>
-              <p className="text-sm text-muted">{game.tagline}</p>
-            </div>
-            <Button
-              className="mt-auto"
-              disabled={creatingGame !== null}
-              onClick={() => handleCreate(game.type)}
-            >
-              {creatingGame === game.type ? "Creating…" : "Create room"}
-            </Button>
-          </Panel>
-        ))}
-      </div>
-
-      <Panel>
-        <form onSubmit={handleJoin} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="flex-1">
-            <label htmlFor="room-code" className="mb-2 block text-sm font-semibold">
-              Got a room code?
-            </label>
+        <form onSubmit={handleJoin}>
+          <label htmlFor="room-code" className="mb-2 block text-sm font-semibold">
+            Got a code from a friend?
+          </label>
+          <div className="flex gap-2">
             <TextInput
               id="room-code"
               placeholder="ABC123"
               maxLength={ROOM_CODE_LENGTH}
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
               value={joinCode}
-              onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
+              onChange={(event) => {
+                setJoinCode(event.target.value.toUpperCase());
+                setJoinError(null);
+              }}
               className="font-mono tracking-widest uppercase"
             />
+            <Button type="submit" variant="secondary" className="shrink-0">
+              Join
+            </Button>
           </div>
-          <Button type="submit" variant="secondary">
-            Join room
-          </Button>
+          {joinError && (
+            <p role="alert" className="mt-2 text-sm text-danger">
+              {joinError}
+            </p>
+          )}
         </form>
       </Panel>
 
-      {errorMessage && <p className="text-center text-sm text-danger">{errorMessage}</p>}
+      <section aria-labelledby="party-heading" className="flex flex-col gap-3">
+        <h2 id="party-heading" className="text-lg font-bold">
+          Party games <span className="text-sm font-normal text-muted">· pass one phone around</span>
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+          {PARTY_GAMES.map((game) => (
+            <Link
+              key={game.href}
+              href={game.href}
+              className="group flex items-center gap-3 rounded-2xl border border-accent/60 bg-accent/10 p-4 shadow-xl transition hover:border-accent hover:bg-accent/20 sm:gap-4 sm:p-5"
+            >
+              <div className="text-3xl sm:text-4xl">{game.icon}</div>
+              <div className="min-w-0 flex-1">
+                <h3 className="font-bold sm:text-lg">{game.name}</h3>
+                <p className="text-xs font-semibold text-accent">{game.label}</p>
+                <p className="mt-1 line-clamp-2 text-sm text-muted">{game.tagline}</p>
+              </div>
+              <span className="shrink-0 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-on-accent group-hover:bg-accent-strong">
+                Play
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="online-heading" className="flex flex-col gap-3">
+        <div>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 id="online-heading" className="text-lg font-bold">
+              2. Pick an online game
+            </h2>
+            <span className="shrink-0 text-sm text-muted">{visibleGames.length} games</span>
+          </div>
+          <p className="text-sm text-muted">Tap a game to create a room, then send your friend the link.</p>
+        </div>
+
+        <TextInput
+          type="search"
+          placeholder="Search games…"
+          aria-label="Search games"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+
+        {/* Scrolls sideways on narrow phones instead of wrapping onto several lines. */}
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
+          <button type="button" aria-pressed={category === null} onClick={() => setCategory(null)} className={chipClass(category === null)}>
+            All
+          </button>
+          {GAME_CATEGORIES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={category === item.id}
+              onClick={() => setCategory(category === item.id ? null : item.id)}
+              className={chipClass(category === item.id)}
+            >
+              {item.icon} {item.label}
+            </button>
+          ))}
+        </div>
+
+        {createError && (
+          <p role="alert" className="text-center text-sm text-danger">
+            {createError}
+          </p>
+        )}
+
+        {visibleGames.length === 0 ? (
+          <p className="py-8 text-center text-muted">No games match “{search}”.</p>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+            {visibleGames.map((game) => {
+              const isCreating = creatingGame === game.type;
+              return (
+                <button
+                  key={game.type}
+                  type="button"
+                  disabled={creatingGame !== null}
+                  onClick={() => handleCreate(game.type)}
+                  className={
+                    "group flex flex-col gap-1.5 rounded-2xl border bg-surface/80 p-3 text-left shadow-xl transition sm:gap-2 sm:p-4 " +
+                    "hover:-translate-y-0.5 hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " +
+                    "disabled:cursor-wait disabled:hover:translate-y-0 " +
+                    (isCreating ? "border-accent" : "border-line disabled:opacity-60")
+                  }
+                >
+                  <span className="text-2xl sm:text-3xl" aria-hidden>
+                    {game.icon}
+                  </span>
+                  <span className="font-bold leading-tight sm:text-lg">{game.name}</span>
+                  <span className="line-clamp-2 text-xs text-muted sm:line-clamp-none sm:text-sm">{game.tagline}</span>
+                  <span className="mt-auto pt-1 text-sm font-semibold text-accent">
+                    {isCreating ? "Creating room…" : "Create room →"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

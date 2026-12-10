@@ -38,7 +38,7 @@ export function MancalaBoard({ room, mySeat, isSending, onMove }: GameBoardProps
 
   function renderStore(seat: Seat) {
     return (
-      <div className={`flex flex-col items-center justify-center rounded-full border-2 bg-amber-950/60 px-2 ${SEAT_BORDER_CLASS[seat]}`}>
+      <div className={`flex flex-col items-center justify-center rounded-full border-2 bg-amber-950/60 px-1 sm:px-2 ${SEAT_BORDER_CLASS[seat]}`}>
         <span className={`text-2xl font-bold ${SEAT_TEXT_CLASS[seat]}`}>{slots[storeIndex(seat)]}</span>
         <span className="text-[10px] text-muted">{seatName(room, mySeat, seat)}</span>
       </div>
@@ -47,9 +47,9 @@ export function MancalaBoard({ room, mySeat, isSending, onMove }: GameBoardProps
 
   return (
     <div className="flex flex-col items-center gap-3">
-      <div className="flex w-full max-w-xl items-stretch gap-2 rounded-3xl border border-amber-800 bg-amber-900/40 p-3">
+      <div className="flex w-full max-w-xl items-stretch gap-1 rounded-3xl border border-amber-800 bg-amber-900/40 p-2 sm:gap-2 sm:p-3">
         {renderStore(topSeat)}
-        <div className="grid flex-1 grid-cols-6 gap-2">
+        <div className="grid flex-1 grid-cols-6 gap-1 sm:gap-2">
           {topPits.map((index) => renderPit(index, topSeat))}
           {bottomPits.map((index) => renderPit(index, bottomSeat))}
         </div>
