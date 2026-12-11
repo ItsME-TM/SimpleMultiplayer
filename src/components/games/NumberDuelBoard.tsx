@@ -107,7 +107,7 @@ export function NumberDuelBoard({ room, mySeat, isSending, privateView, onMove }
                 </div>
                 <ul className="flex max-h-56 flex-col-reverse gap-1 overflow-y-auto text-sm">
                   {seatGuesses.map((entry, index) => (
-                    <li key={index} className="flex justify-between">
+                    <li key={index} className="flex animate-pop-in justify-between">
                       <span className="font-mono font-bold">{entry.guess}</span>
                       <span className="text-muted">{HINT_LABEL[entry.hint]}</span>
                     </li>

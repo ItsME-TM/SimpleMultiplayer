@@ -53,13 +53,13 @@ export function FoxAndHoundsBoard({ room, mySeat, isSending, onMove }: GameBoard
               className={
                 "relative flex aspect-square items-center justify-center text-2xl sm:text-3xl " +
                 (isDark(index) ? (isLast ? "bg-amber-900" : "bg-green-900") : "bg-green-200") +
-                (canClick ? " cursor-pointer" : " cursor-default") +
+                (canClick ? " cursor-pointer select-none active:brightness-125" : " cursor-default") +
                 (index === activePiece && myTurn ? " ring-4 ring-inset ring-warning" : "")
               }
             >
-              {index === fox && "🦊"}
-              {hounds.includes(index) && "🐕"}
-              {isTarget && <span className="h-3 w-3 rounded-full bg-warning" />}
+              {index === fox && <span className={`inline-block transition-transform ${lastMove?.to === index ? "animate-pop-in" : ""} ${index === activePiece && myTurn ? "scale-110" : ""}`}>🦊</span>}
+              {hounds.includes(index) && <span className={`inline-block transition-transform ${lastMove?.to === index ? "animate-pop-in" : ""} ${index === activePiece && myTurn ? "scale-110" : ""}`}>🐕</span>}
+              {isTarget && <span className="h-3 w-3 animate-pulse rounded-full bg-warning" />}
             </button>
           );
         })}

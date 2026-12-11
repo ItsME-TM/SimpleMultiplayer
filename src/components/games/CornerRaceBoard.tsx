@@ -51,18 +51,19 @@ export function CornerRaceBoard({ room, mySeat, isSending, onMove }: GameBoardPr
               className={
                 `relative flex aspect-square items-center justify-center rounded-sm ${campClass} ` +
                 (isLast ? "ring-1 ring-inset ring-warning/70 " : "") +
-                (canClick ? "cursor-pointer" : "cursor-default")
+                (canClick ? "cursor-pointer active:brightness-150" : "cursor-default")
               }
             >
               {piece !== null && (
                 <span
                   className={
-                    `h-3/4 w-3/4 rounded-full border-2 border-black/30 ${SEAT_BACKGROUND_CLASS[piece]} ` +
-                    (index === activePiece ? "ring-4 ring-warning" : "")
+                    `h-3/4 w-3/4 rounded-full border-2 border-black/30 shadow transition-transform ${SEAT_BACKGROUND_CLASS[piece]} ` +
+                    (index === activePiece ? "scale-110 ring-4 ring-warning " : "") +
+                    (lastMove?.to === index ? "animate-pop-in" : "")
                   }
                 />
               )}
-              {isTarget && <span className="h-3 w-3 rounded-full bg-warning" />}
+              {isTarget && <span className="h-3 w-3 animate-pulse rounded-full bg-warning" />}
             </button>
           );
         })}

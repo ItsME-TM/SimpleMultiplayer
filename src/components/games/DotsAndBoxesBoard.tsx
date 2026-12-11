@@ -49,9 +49,9 @@ export function DotsAndBoxesBoard({ room, mySeat, isSending, onMove }: GameBoard
             "rounded-full transition " +
             (orientation === "h" ? "h-2 w-full " : "h-full w-2 ") +
             (owner !== null
-              ? `${SEAT_BACKGROUND_CLASS[owner]} ${isLast ? "ring-2 ring-warning" : ""}`
+              ? `${SEAT_BACKGROUND_CLASS[owner]} ${isLast ? "animate-draw-line ring-2 ring-warning" : ""}`
               : canPlay
-                ? "bg-line/40 group-hover:bg-accent"
+                ? "bg-line/40 group-hover:bg-accent group-active:bg-accent group-active:scale-y-150"
                 : "bg-line/20")
           }
         />

@@ -32,8 +32,12 @@ export function IsolationBoard({ room, mySeat, isSending, onMove }: GameBoardPro
                 (isBurned ? "bg-black/60" : canPlay ? "bg-accent/30" : "bg-surface-raised")
               }
             >
-              {isBurned && <span className="opacity-60">🔥</span>}
-              {occupant !== null && <span className={`absolute inset-1 rounded-full ${SEAT_BACKGROUND_CLASS[occupant]} flex items-center justify-center text-xl`}>♛</span>}
+              {isBurned && <span className="animate-pop-in opacity-60">🔥</span>}
+              {occupant !== null && (
+                <span className={`absolute inset-1 flex animate-pop-in items-center justify-center rounded-full text-xl shadow-md ${SEAT_BACKGROUND_CLASS[occupant]}`}>
+                  ♛
+                </span>
+              )}
             </button>
           );
         })}

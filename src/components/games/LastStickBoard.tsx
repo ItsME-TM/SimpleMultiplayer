@@ -44,6 +44,8 @@ export function LastStickBoard({ room, mySeat, isSending, onMove }: GameBoardPro
               const countFromHere = sticksLeft - position;
               const isSelected = validSelection?.row === row && position >= sticksLeft - validSelection.count && !isTaken;
               const canSelect = isMyTurn && !isTaken && !isSending;
+              const justTaken =
+                lastTake?.row === row && isTaken && position < sticksLeft + lastTake.count;
 
               return (
                 <button
@@ -53,7 +55,7 @@ export function LastStickBoard({ room, mySeat, isSending, onMove }: GameBoardPro
                   disabled={!canSelect}
                   onClick={() => setSelection({ row, count: countFromHere })}
                   // The button is wider than the stick so it is easy to tap on a phone.
-                  className={`group flex h-16 w-9 items-center justify-center ${canSelect ? "cursor-pointer" : "cursor-default"}`}
+                  className={`group relative flex h-16 w-9 items-center justify-center ${canSelect ? "cursor-pointer" : "cursor-default"}`}
                 >
                   <span
                     className={
@@ -62,9 +64,16 @@ export function LastStickBoard({ room, mySeat, isSending, onMove }: GameBoardPro
                         ? "bg-line/20"
                         : isSelected
                           ? "-translate-y-2 bg-warning"
-                          : `bg-amber-200 ${canSelect ? "group-hover:bg-accent" : ""}`)
+                          : `bg-amber-200 ${canSelect ? "group-hover:bg-accent group-active:scale-y-90" : ""}`)
                     }
                   />
+                  {justTaken && (
+                    <span
+                      key={lastTake ? `${lastTake.seat}-${sticksLeft}` : undefined}
+                      aria-hidden
+                      className="animate-capture-out absolute h-14 w-3 rounded-full bg-amber-200"
+                    />
+                  )}
                 </button>
               );
             })}

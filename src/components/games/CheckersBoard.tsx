@@ -4,12 +4,14 @@ import { useState } from "react";
 import { CHECKERS_SIZE, isDarkSquare, legalSteps, type CheckersMove, type CheckersState } from "@/lib/games/checkers";
 import { SEAT_BACKGROUND_CLASS } from "@/lib/games/seatStyles";
 import { isMyTurn } from "./boardHelpers";
+import { usePreviousBoard } from "./feedback";
 import type { GameBoardProps } from "./gameBoardProps";
 
 export function CheckersBoard({ room, mySeat, isSending, onMove }: GameBoardProps<CheckersState>) {
   const { board, lastMove, jumpingFrom } = room.state;
   const myTurn = isMyTurn(room, mySeat) && !isSending;
   const [selected, setSelected] = useState<number | null>(null);
+  const previousBoard = usePreviousBoard(board);
   const steps = myTurn && mySeat !== null ? legalSteps(room.state, mySeat) : [];
   const activeFrom = jumpingFrom ?? selected;
   const targets = steps.filter((step) => step.from === activeFrom).map((step) => step.to);
@@ -39,6 +41,9 @@ export function CheckersBoard({ room, mySeat, isSending, onMove }: GameBoardProp
           const isTarget = targets.includes(index);
           const canClick = myTurn && (isTarget || (jumpingFrom === null && movable.has(index)));
           const isLast = lastMove && (lastMove.from === index || lastMove.to === index);
+          // A piece that vanished but didn't just move away was captured: let it pop out.
+          const capturedPiece =
+            !piece && previousBoard?.[index] && lastMove?.from !== index ? previousBoard[index] : null;
           return (
             <button
               key={index}
@@ -49,20 +54,31 @@ export function CheckersBoard({ room, mySeat, isSending, onMove }: GameBoardProp
               className={
                 "relative flex aspect-square items-center justify-center " +
                 (isDarkSquare(index) ? (isLast ? "bg-amber-900" : "bg-stone-700") : "bg-stone-300") +
-                (canClick ? " cursor-pointer" : " cursor-default")
+                (canClick ? " cursor-pointer active:brightness-125" : " cursor-default")
               }
             >
               {piece && (
                 <span
                   className={
-                    `flex h-4/5 w-4/5 items-center justify-center rounded-full border-2 border-black/30 text-lg ${SEAT_BACKGROUND_CLASS[piece.seat]} ` +
-                    (index === activeFrom ? "ring-4 ring-warning" : movable.has(index) && myTurn ? "ring-2 ring-white/50" : "")
+                    `flex h-4/5 w-4/5 select-none items-center justify-center rounded-full border-2 border-black/30 text-lg shadow-md transition-transform ${SEAT_BACKGROUND_CLASS[piece.seat]} ` +
+                    (index === activeFrom
+                      ? "scale-110 ring-4 ring-warning shadow-xl"
+                      : movable.has(index) && myTurn
+                        ? "ring-2 ring-white/50"
+                        : "") +
+                    (lastMove?.to === index ? " animate-pop-in" : "")
                   }
                 >
-                  {piece.king ? "👑" : ""}
+                  {piece.king ? <span className="animate-pop-in">👑</span> : ""}
                 </span>
               )}
-              {isTarget && <span className="h-3 w-3 rounded-full bg-warning" />}
+              {capturedPiece && (
+                <span
+                  aria-hidden
+                  className={`animate-capture-out absolute h-4/5 w-4/5 rounded-full border-2 border-black/30 ${SEAT_BACKGROUND_CLASS[capturedPiece.seat]}`}
+                />
+              )}
+              {isTarget && <span className="h-3 w-3 animate-pulse rounded-full bg-warning" />}
             </button>
           );
         })}

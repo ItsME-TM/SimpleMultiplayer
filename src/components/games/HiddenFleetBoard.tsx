@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import {
   FLEET_CELL_COUNT,
@@ -16,6 +16,8 @@ import {
 } from "@/lib/games/hiddenFleet";
 import { SEAT_TEXT_CLASS } from "@/lib/games/seatStyles";
 import type { Seat } from "@/lib/games/types";
+import { PRESS_CLASS } from "./boardHelpers";
+import { haptic } from "./feedback";
 import type { GameBoardProps } from "./gameBoardProps";
 
 const NO_SHOTS: ShotMark[] = Array<ShotMark>(FLEET_CELL_COUNT).fill(null);
@@ -47,6 +49,9 @@ function Waters({ title, titleSeat, ships, shots, sunk, lastShotCell, onFire }: 
           const isSunk = sunkCellSet.has(cell);
           const canFire = onFire !== undefined && shot === null;
 
+          const isLastShot = cell === lastShotCell;
+          const justSunk = isLastShot && isSunk;
+
           return (
             <button
               key={cell}
@@ -55,19 +60,67 @@ function Waters({ title, titleSeat, ships, shots, sunk, lastShotCell, onFire }: 
               disabled={!canFire}
               onClick={() => onFire?.(cell)}
               className={
-                "flex aspect-square items-center justify-center rounded-sm text-xs sm:text-sm " +
+                "relative flex aspect-square select-none items-center justify-center rounded-sm text-xs transition sm:text-sm " +
                 (isSunk ? "bg-danger/50 " : hasShip ? "bg-muted/60 " : "bg-sky-900/40 ") +
-                (cell === lastShotCell ? "ring-2 ring-warning " : "") +
-                (canFire ? "cursor-pointer hover:bg-accent/60" : "cursor-default")
+                (isLastShot ? "z-10 ring-2 ring-warning " : "") +
+                (shot === "hit" && isLastShot ? "bg-orange-500/50 " : "") +
+                (canFire ? `cursor-pointer hover:bg-accent/60 ${PRESS_CLASS} active:bg-warning/60` : "cursor-default")
               }
             >
-              {shot === "hit" && <span className="animate-pop-in">💥</span>}
-              {shot === "miss" && <span className="animate-pop-in text-muted">•</span>}
+              {/* The newest shot gets a blast (hit) or a splash ring (miss); older ones just sit there. */}
+              {isLastShot && shot === "hit" && (
+                <span aria-hidden className="animate-shockwave pointer-events-none absolute inset-0 rounded-full border-4 border-orange-400" />
+              )}
+              {isLastShot && shot === "miss" && (
+                <span aria-hidden className="animate-splash pointer-events-none absolute inset-0 rounded-full border-2 border-sky-300" />
+              )}
+              {justSunk && <span aria-hidden className="animate-shockwave pointer-events-none absolute -inset-2 rounded-full bg-danger/40" />}
+              {shot === "hit" && <span className={isLastShot ? "animate-blast" : ""}>💥</span>}
+              {shot === "miss" && <span className={isLastShot ? "animate-pop-in text-sky-300" : "text-muted"}>{isLastShot ? "💧" : "•"}</span>}
             </button>
           );
         })}
       </div>
     </div>
+  );
+}
+
+/** One line on the last shot: hit (and who fires again), sunk, or miss. Buzzes when your ship is hit. */
+function ShotReport({ room, mySeat }: { room: GameBoardProps<HiddenFleetState>["room"]; mySeat: Seat | null }) {
+  const { lastShot, shots, sunk, turnSeat } = room.state;
+  const shot = lastShot ? shots[lastShot.seat][lastShot.cell] : null;
+  const hitMe = Boolean(lastShot && shot === "hit" && mySeat !== null && lastShot.seat !== mySeat);
+
+  useEffect(() => {
+    if (hitMe) {
+      haptic([40, 30, 60]);
+    }
+  }, [hitMe]);
+
+  if (!lastShot || !shot) {
+    return null;
+  }
+  const shooterIsMe = lastShot.seat === mySeat;
+  const shooter = shooterIsMe ? "You" : (room.players[lastShot.seat]?.name ?? "Opponent");
+  const sankShip = sunk[lastShot.seat].some((ship) => ship.includes(lastShot.cell));
+  const goesAgain = room.status === "playing" && shot === "hit" && turnSeat === lastShot.seat;
+
+  let text: string;
+  if (shot === "miss") {
+    text = `${shooter} missed. 💧`;
+  } else if (sankShip) {
+    text = `${shooter} sank a ship! 🔥`;
+  } else {
+    text = `${shooter} hit a ship! 💥`;
+  }
+  if (goesAgain) {
+    text += shooterIsMe ? " Fire again!" : " They fire again.";
+  }
+
+  return (
+    <p className={`animate-pop-in text-center text-sm font-semibold ${shot === "miss" ? "text-sky-300" : "text-warning"}`}>
+      {text}
+    </p>
   );
 }
 
@@ -155,6 +208,7 @@ export function HiddenFleetBoard({ room, mySeat, isSending, privateView, onMove 
           lastShotCell={lastShotAt(opponentSeat)}
         />
       </div>
+      <ShotReport key={room.version} room={room} mySeat={mySeat} />
       <p className="text-xs text-muted">
         Ships sunk: you {sunk[mySeat].length}/{FLEET_SHIP_LENGTHS.length} · them {sunk[opponentSeat].length}/
         {FLEET_SHIP_LENGTHS.length}

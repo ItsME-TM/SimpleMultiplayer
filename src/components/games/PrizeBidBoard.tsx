@@ -28,7 +28,7 @@ export function PrizeBidBoard({ room, mySeat, isSending, onMove }: GameBoardProp
       )}
 
       {lastRound && (
-        <div className="rounded-2xl border border-line bg-surface-raised px-5 py-2 text-center text-sm">
+        <div key={lastRound.prize} className="animate-pop-in rounded-2xl border border-line bg-surface-raised px-5 py-2 text-center text-sm">
           Prize {lastRound.prize}: <span className={SEAT_TEXT_CLASS[0]}>{lastRound.bids[0]}</span> vs{" "}
           <span className={SEAT_TEXT_CLASS[1]}>{lastRound.bids[1]}</span> ·{" "}
           {lastRound.winnerSeat === null ? "Tie, nobody scores." : `${seatName(room, mySeat, lastRound.winnerSeat)} won it!`}
@@ -49,7 +49,7 @@ export function PrizeBidBoard({ room, mySeat, isSending, onMove }: GameBoardProp
                   onClick={() => onMove(move)}
                   className={
                     "flex h-14 w-10 items-center justify-center rounded-lg border border-line bg-white font-bold text-slate-900 transition " +
-                    (canPlay ? "cursor-pointer hover:-translate-y-1 hover:border-accent" : "cursor-default opacity-50")
+                    (canPlay ? "cursor-pointer select-none hover:-translate-y-1 hover:border-accent active:-translate-y-2 active:scale-105" : "cursor-default opacity-50")
                   }
                 >
                   {card}

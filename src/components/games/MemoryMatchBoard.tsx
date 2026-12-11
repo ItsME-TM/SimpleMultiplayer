@@ -42,10 +42,17 @@ export function MemoryMatchBoard({ room, mySeat, isSending, onMove }: GameBoardP
                   : isFaceUp
                     ? `${isMismatch ? "border-danger" : "border-warning"} bg-surface-raised `
                     : "border-line bg-accent-strong/40 ") +
-                (canFlip ? "cursor-pointer hover:-translate-y-0.5 hover:border-accent" : "cursor-default")
+                (isMismatch ? "animate-shake " : "") +
+                (canFlip ? "cursor-pointer select-none hover:-translate-y-0.5 hover:border-accent active:scale-95" : "cursor-default")
               }
             >
-              {isFaceUp ? <span className="animate-pop-in">{MEMORY_FACES[faceId]}</span> : <span className="text-2xl text-muted">?</span>}
+              {isFaceUp ? (
+                <span key={`${faceId}-${owner}`} className={`inline-block ${owner !== null ? "animate-bump" : "animate-flip-in"}`}>
+                  {MEMORY_FACES[faceId]}
+                </span>
+              ) : (
+                <span className="text-2xl text-muted">?</span>
+              )}
             </button>
           );
         })}

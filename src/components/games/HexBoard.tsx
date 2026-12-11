@@ -65,7 +65,12 @@ export function HexBoard({ room, mySeat, isSending, onMove }: GameBoardProps<Hex
               fill={cell === null ? "var(--color-surface-raised)" : SEAT_FILL[cell]}
               stroke={winningPath.includes(index) ? "var(--color-warning)" : isHighlighted ? "white" : "var(--color-line)"}
               strokeWidth={isHighlighted ? 0.18 : 0.08}
-              className={canPlay ? "cursor-pointer transition hover:fill-accent" : ""}
+              className={
+                "svg-piece " +
+                (canPlay ? "cursor-pointer transition hover:fill-accent active:scale-90 " : "") +
+                (index === lastMoveIndex ? "animate-pop-in " : "") +
+                (winningPath.includes(index) ? "animate-win-pulse" : "")
+              }
             >
               <title>{`Row ${Math.floor(index / HEX_SIZE) + 1}, column ${(index % HEX_SIZE) + 1}`}</title>
             </polygon>

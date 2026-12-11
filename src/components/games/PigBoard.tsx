@@ -31,15 +31,31 @@ export function PigBoard({ room, mySeat, isSending, onMove }: GameBoardProps<Pig
     <div className="flex flex-col items-center gap-5">
       <ScoreBar room={room} mySeat={mySeat} scores={scores} label={`banked of ${target}`} />
       <div className="flex flex-col items-center gap-1">
-        <div key={room.version} className={`animate-pop-in text-8xl leading-none ${lastAction?.roll === PIG_BUST_FACE ? "text-danger" : ""}`}>
+        <div
+          key={room.version}
+          className={
+            "text-8xl leading-none " +
+            (lastAction?.kind === "hold" ? "animate-bump " : "animate-dice-roll ") +
+            (lastAction?.roll === PIG_BUST_FACE ? "text-danger" : "")
+          }
+        >
           {lastAction?.roll ? DIE_FACES[lastAction.roll - 1] : "🎲"}
         </div>
-        {lastText && <p className="text-sm text-muted">{lastText}</p>}
+        {lastText && (
+          <p
+            key={room.version}
+            className={`text-sm ${lastAction?.roll === PIG_BUST_FACE ? "animate-shake font-semibold text-danger" : "animate-pop-in text-muted"}`}
+          >
+            {lastText}
+          </p>
+        )}
       </div>
       {room.status === "playing" && (
         <p className="text-lg">
           <span className={SEAT_TEXT_CLASS[turnSeat]}>{seatName(room, mySeat, turnSeat)}</span> this turn:{" "}
-          <span className="font-bold">{turnTotal}</span>
+          <span key={turnTotal} className="inline-block animate-bump font-bold">
+            {turnTotal}
+          </span>
         </p>
       )}
       {mySeat !== null && room.status === "playing" && (

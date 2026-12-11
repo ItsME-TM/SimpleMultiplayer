@@ -3,12 +3,14 @@
 import { useState } from "react";
 import { biteCells, CHOMP_COLUMNS, CHOMP_POISON, type ChompMove, type ChompState } from "@/lib/games/chomp";
 import { isMyTurn } from "./boardHelpers";
+import { usePreviousBoard } from "./feedback";
 import type { GameBoardProps } from "./gameBoardProps";
 
 export function ChompBoard({ room, mySeat, isSending, onMove }: GameBoardProps<ChompState>) {
   const { remaining } = room.state;
   const myTurn = isMyTurn(room, mySeat) && !isSending;
   const [hovered, setHovered] = useState<number | null>(null);
+  const previous = usePreviousBoard(remaining);
   const preview = myTurn && hovered !== null && remaining[hovered] ? biteCells(remaining, hovered) : [];
 
   return (
@@ -28,9 +30,11 @@ export function ChompBoard({ room, mySeat, isSending, onMove }: GameBoardProps<C
               aria-label={index === CHOMP_POISON ? "Poisoned piece" : `Piece ${index + 1}`}
               disabled={!canPlay}
               onMouseEnter={() => setHovered(index)}
+              // On touch there is no hover: show the bite while the finger is down.
+              onPointerDown={() => setHovered(index)}
               onClick={() => onMove(move)}
               className={
-                "flex aspect-square items-center justify-center rounded-md text-xl transition " +
+                "relative flex aspect-square select-none items-center justify-center rounded-md text-xl transition " +
                 (!isLeft
                   ? "bg-transparent"
                   : preview.includes(index)
@@ -42,6 +46,9 @@ export function ChompBoard({ room, mySeat, isSending, onMove }: GameBoardProps<C
               }
             >
               {isLeft && index === CHOMP_POISON ? "☠️" : ""}
+              {!isLeft && previous?.[index] && (
+                <span aria-hidden className="animate-capture-out absolute inset-0 rounded-md bg-amber-800" />
+              )}
             </button>
           );
         })}

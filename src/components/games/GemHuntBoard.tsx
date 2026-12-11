@@ -35,7 +35,10 @@ export function GemHuntBoard({ room, mySeat, isSending, onMove }: GameBoardProps
                 (index === lastDig ? " ring-2 ring-inset ring-warning" : "")
               }
             >
-              {cell?.kind === "gem" && <span className="animate-pop-in">💎</span>}
+              {cell?.kind === "gem" && <span className={index === lastDig ? "inline-block animate-blast" : ""}>💎</span>}
+              {cell?.kind === "dirt" && index === lastDig && (
+                <span aria-hidden className="animate-splash pointer-events-none absolute inset-0 rounded-full border-2 border-amber-600" />
+              )}
               {cell?.kind === "dirt" && cell.nearby > 0 && <span className={NUMBER_COLORS[cell.nearby]}>{cell.nearby}</span>}
             </button>
           );

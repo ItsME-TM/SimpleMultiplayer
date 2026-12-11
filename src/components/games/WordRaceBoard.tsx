@@ -26,7 +26,10 @@ export function WordRaceBoard({ room, mySeat, isSending, onMove }: GameBoardProp
         ))}
       </div>
       {lastGuess && (
-        <p className="text-sm text-muted">
+        <p
+          key={`${lastGuess.seat}-${lastGuess.letter}`}
+          className={`text-sm text-muted ${lastGuess.hits > 0 ? "animate-pop-in" : "animate-shake"}`}
+        >
           <span className={SEAT_TEXT_CLASS[lastGuess.seat]}>{seatName(room, mySeat, lastGuess.seat)}</span> guessed{" "}
           <b className="uppercase">{lastGuess.letter}</b>:{" "}
           {lastGuess.hits > 0 ? `${lastGuess.hits} found, +${lastGuess.hits}!` : "not in the word."}
@@ -49,7 +52,7 @@ export function WordRaceBoard({ room, mySeat, isSending, onMove }: GameBoardProp
                   className={
                     "h-11 w-8 rounded-md text-sm font-bold uppercase transition sm:w-9 " +
                     (used ? (isHit ? "bg-success/40 text-ink" : "bg-transparent text-muted/40") : "bg-surface-raised") +
-                    (canPlay ? " cursor-pointer hover:bg-accent hover:text-on-accent" : " cursor-default")
+                    (canPlay ? " cursor-pointer select-none hover:bg-accent hover:text-on-accent active:scale-90 active:bg-accent" : " cursor-default")
                   }
                 >
                   {letter}

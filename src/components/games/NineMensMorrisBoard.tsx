@@ -12,6 +12,7 @@ import {
 import { SEAT_TEXT_CLASS } from "@/lib/games/seatStyles";
 import type { Seat } from "@/lib/games/types";
 import { isMyTurn, seatName } from "./boardHelpers";
+import { usePreviousBoard } from "./feedback";
 import type { GameBoardProps } from "./gameBoardProps";
 
 const GRID = 6;
@@ -23,6 +24,7 @@ export function NineMensMorrisBoard({ room, mySeat, isSending, onMove }: GameBoa
   const { points, inHand, mustRemove, lastMove } = room.state;
   const myTurn = isMyTurn(room, mySeat) && !isSending && mySeat !== null;
   const [selected, setSelected] = useState<number | null>(null);
+  const previousPoints = usePreviousBoard(points);
   const opponent: Seat = mySeat === 0 ? 1 : 0;
 
   const isPlacing = myTurn && !mustRemove && mySeat !== null && inHand[mySeat] > 0;
@@ -90,17 +92,24 @@ export function NineMensMorrisBoard({ room, mySeat, isSending, onMove }: GameBoa
           const owner = points[point];
           const canClick = clickable(point);
           const isLast = lastMove?.to === point;
+          const removedOwner =
+            owner === null && previousPoints?.[point] != null && lastMove?.from !== point ? previousPoints[point] : null;
           return (
             <g key={point} onClick={canClick ? () => handleClick(point) : undefined} className={canClick ? "cursor-pointer" : ""}>
+              {removedOwner !== null && (
+                <circle cx={x} cy={y} r={0.3} fill={SEAT_FILL[removedOwner]} className="svg-piece animate-capture-out" />
+              )}
               <circle cx={x} cy={y} r={0.4} fill="transparent" />
               {owner === null ? (
                 <circle cx={x} cy={y} r={canClick ? 0.18 : 0.12} fill={destinations.includes(point) ? "var(--color-warning)" : "var(--color-muted)"} />
               ) : (
                 <circle
+                  key={`${owner}-${isLast}`}
                   cx={x}
                   cy={y}
                   r={0.3}
                   fill={SEAT_FILL[owner]}
+                  className={`svg-piece transition-transform ${isLast ? "animate-pop-in" : ""} ${point === validSelected ? "scale-125" : ""} ${removable.includes(point) ? "animate-pulse" : ""}`}
                   stroke={point === validSelected || removable.includes(point) || isLast ? "var(--color-warning)" : "rgb(0 0 0 / 0.4)"}
                   strokeWidth={point === validSelected || removable.includes(point) ? 0.1 : 0.05}
                 />

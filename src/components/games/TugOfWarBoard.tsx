@@ -49,18 +49,18 @@ export function TugOfWarBoard({ room, mySeat, isSending, onMove }: GameBoardProp
             <div
               key={position}
               className={
-                "relative z-10 flex h-10 w-10 items-center justify-center rounded-full text-xl " +
+                "relative z-10 flex h-10 w-10 items-center justify-center rounded-full text-xl transition-colors " +
                 (position === rope ? "bg-warning text-2xl" : isEnd ? GOAL_CLASS[endSeat] : "bg-surface-raised")
               }
             >
-              {position === rope ? "🪢" : isEnd ? "🏁" : ""}
+              {position === rope ? <span className="animate-bump">🪢</span> : isEnd ? "🏁" : ""}
             </div>
           );
         })}
       </div>
 
       {lastRound && (
-        <div className="animate-pop-in rounded-2xl border border-line bg-surface-raised px-5 py-3 text-center text-sm">
+        <div key={lastRound.round} className="animate-pop-in rounded-2xl border border-line bg-surface-raised px-5 py-3 text-center text-sm">
           Round {lastRound.round}: {seatName(room, mySeat, 0)} bid <b>{lastRound.bids[0]}</b>, {seatName(room, mySeat, 1)} bid{" "}
           <b>{lastRound.bids[1]}</b> ·{" "}
           {lastRound.winnerSeat === null ? "Tie, the rope stays put." : `${seatName(room, mySeat, lastRound.winnerSeat)} pulled!`}

@@ -87,7 +87,7 @@ export const GAME_CATALOG: GameInfo[] = [
     type: "hidden-fleet",
     category: "mind",
     name: "Hidden Fleet",
-    tagline: "Hide your ships, then fire blind. Sink the whole fleet to win.",
+    tagline: "Hide your ships, then fire blind. Hit and you shoot again. Sink the whole fleet to win.",
     icon: "🚢💥",
     hasPrivateView: true,
   },

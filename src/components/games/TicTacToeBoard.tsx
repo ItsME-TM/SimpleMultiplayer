@@ -32,9 +32,9 @@ export function TicTacToeBoard({ room, mySeat, isSending, onMove }: GameBoardPro
             disabled={!canPlay}
             onClick={() => onMove(move)}
             className={
-              "flex aspect-square items-center justify-center rounded-2xl border text-5xl font-bold transition sm:text-6xl " +
-              (isWinningCell ? "border-warning bg-warning/15 " : "border-line bg-surface-raised ") +
-              (canPlay ? "cursor-pointer hover:border-accent hover:bg-accent/10" : "cursor-default")
+              "flex aspect-square select-none items-center justify-center rounded-2xl border text-5xl font-bold transition sm:text-6xl " +
+              (isWinningCell ? "animate-win-pulse border-warning bg-warning/15 " : "border-line bg-surface-raised ") +
+              (canPlay ? "cursor-pointer hover:border-accent hover:bg-accent/10 active:scale-95 active:bg-accent/20" : "cursor-default")
             }
           >
             <CellMark cell={cell} />

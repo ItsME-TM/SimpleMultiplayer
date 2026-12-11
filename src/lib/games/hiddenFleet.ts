@@ -193,10 +193,12 @@ function applyFire(state: HiddenFleetState, secret: HiddenFleetSecret, seat: Sea
     const revealedFleets: [ShipCells[], ShipCells[]] = seat === 0 ? [myFleet, enemyFleet] : [enemyFleet, myFleet];
     return { ok: true as const, secret, state: { ...nextState, revealedFleets, result: winResult(seat) } };
   }
-  return { ok: true as const, secret, state: { ...nextState, turnSeat: otherSeat(seat) } };
+  // A hit earns another shot; the turn passes only on a miss.
+  const turnSeat = hitShip ? seat : otherSeat(seat);
+  return { ok: true as const, secret, state: { ...nextState, turnSeat } };
 }
 
-/** Hide a fleet, then take turns firing at the other player's grid. Sink every ship to win. */
+/** Hide a fleet, then fire at the other player's grid. A hit fires again; a miss passes the turn. Sink every ship to win. */
 export const hiddenFleetEngine: GameEngine<HiddenFleetState, HiddenFleetSecret> = {
   createInitialState(startingSeat) {
     const emptyShots = () => Array<ShotMark>(FLEET_CELL_COUNT).fill(null);
