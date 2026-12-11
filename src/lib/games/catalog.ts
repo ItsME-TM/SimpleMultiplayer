@@ -33,6 +33,16 @@ export interface GameInfo {
 /** Display info for every game, including retired ones, in the order shown on the home page. */
 const ALL_GAMES: GameInfo[] = [
   {
+    type: "mafia",
+    category: "mind",
+    name: "Mafia",
+    tagline: "Secret roles. The Mafia strike at night, the town votes by day. More players, more Mafia.",
+    icon: "🕴️🌙",
+    hasPrivateView: true,
+    minPlayers: 4,
+    maxPlayers: 8,
+  },
+  {
     type: "chess",
     category: "classic",
     name: "Chess",
@@ -333,6 +343,29 @@ const ALL_GAMES: GameInfo[] = [
     maxPlayers: 6,
   },
 ];
+
+ALL_GAMES.push(
+  {
+    type: "i-doubt-it",
+    category: "cards",
+    name: "I Doubt It",
+    tagline: "Play cards face down and claim the rank that's due. Bluff, or call out the liars.",
+    icon: "🃏🤥",
+    hasPrivateView: true,
+    minPlayers: 3,
+    maxPlayers: 6,
+  },
+  {
+    type: "go-fish",
+    category: "cards",
+    name: "Go Fish",
+    tagline: "Ask friends for cards you need. Collect four of a kind. Most books wins.",
+    icon: "🎣🐟",
+    hasPrivateView: true,
+    minPlayers: 2,
+    maxPlayers: 6,
+  },
+);
 
 /** Games that can be picked for a new room or game, in display order. */
 export const GAME_CATALOG: GameInfo[] = ALL_GAMES.filter((game) => !game.retired);

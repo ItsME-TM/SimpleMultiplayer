@@ -169,7 +169,8 @@ CREATE TABLE public.rooms (
                     'corner-race', 'word-race', 'bluff-dice',
                     'land-grab', 'party-line', 'bomb-count',
                     'unique-pick', 'card-chain', 'chess',
-                    'yacht-dice', 'crazy-eights', 'hearts'
+                    'yacht-dice', 'crazy-eights', 'hearts',
+                    'mafia', 'i-doubt-it', 'go-fish'
                 )),
     status      TEXT        NOT NULL DEFAULT 'waiting'
                 CHECK (status IN ('lobby', 'waiting', 'playing', 'finished')),

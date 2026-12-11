@@ -15,7 +15,7 @@ import { useRoomEmotes } from "@/hooks/useRoomEmotes";
 import { refreshAccount, useAuth } from "@/lib/client/auth";
 import { joinRoom, requestRematch, returnToLobby, sendEmote, sendMove, startGame } from "@/lib/client/roomsApi";
 import { getGameInfo, maxPlayersOf, minPlayersOf } from "@/lib/games/catalog";
-import { shownSeries } from "@/lib/games/shared";
+import { shownSeries, winnersOf } from "@/lib/games/shared";
 import { getStatusMessage, type StatusTone } from "@/lib/games/status";
 import type { BaseGameState, Seat } from "@/lib/games/types";
 import { MAX_ROOM_MEMBERS, roomMembers, type PlayerCredentials, type Room } from "@/lib/rooms/types";
@@ -206,7 +206,7 @@ export function RoomView({ code }: { code: string }) {
   const status = getStatusMessage(gameRoom, mySeat);
   const hostName = members[0]?.name ?? "A friend";
   const { result } = gameRoom.state;
-  const viewerWon = result.status === "win" && result.winnerSeat !== null && (isSpectator || result.winnerSeat === mySeat);
+  const viewerWon = result.status === "win" && result.winnerSeat !== null && (isSpectator || winnersOf(result).includes(mySeat));
   const watchers = members.filter((member) => !room.players.some((roomPlayer) => roomPlayer.id === member.id));
   const canStartEarly =
     room.status === "waiting" && gameInfo !== null && isMember && room.players.length >= minPlayersOf(gameInfo);

@@ -289,6 +289,33 @@ export const GAME_RULES: Record<GameType, GameRules> = {
       "If nobody can play and the deck is empty, the fewest cards wins.",
     ],
   },
+  mafia: {
+    goal: "Town: vote out every Mafia member. Mafia: match the town in number.",
+    rules: [
+      "Everyone gets a secret role. 4-6 players have 1 Mafia, 7-8 have 2. There's always a Detective, and a Doctor from 5 players.",
+      "Night: the Mafia pick someone to take out, the Doctor protects someone, the Detective checks if someone is Mafia. Villagers pick a hunch so nobody can tell who's acting.",
+      "Day: talk it over (out loud or in chat), then everyone votes. The most votes is out. A tie, or skip winning, means nobody goes.",
+      "Players who are out have their role revealed and must stay quiet.",
+    ],
+  },
+  "i-doubt-it": {
+    goal: "Be the first to get rid of all your cards.",
+    rules: [
+      "The whole deck is dealt. Claims go in order: Aces, 2s, 3s … Kings, then Aces again.",
+      "On your turn play 1-4 cards face down and claim they're the rank that's due. You can lie!",
+      "Instead of playing, you can doubt the last claim. The cards are shown: if it was a lie, the liar takes the whole pile. If it was true, you take it.",
+      "Play your last card and the next player must doubt it or accept that you won.",
+    ],
+  },
+  "go-fish": {
+    goal: "Collect the most books (all four cards of a rank).",
+    rules: [
+      "On your turn, ask another player for a rank you already hold.",
+      "If they have any, they hand them all over and you ask again.",
+      "If not, go fish: draw a card. If it's the rank you asked for, you go again.",
+      "Books are laid down automatically. When all 13 are made, the most books wins.",
+    ],
+  },
   hearts: {
     goal: "Have the lowest score when someone reaches 50.",
     rules: [
