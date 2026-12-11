@@ -21,7 +21,8 @@ Color Flood · Sum to Fifteen · Corner Race · Word Race · Bluff Dice (hidden 
 3. **Add your keys:** copy `.env.example` to `.env.local` and fill in the 3 values from
    *Project Settings → API Keys* (URL, publishable/anon key, secret/service_role key).
 4. **Turn on login (optional, guests can always play):** *Authentication → Sign In / Providers* → keep **Email**
-   on (turn off *Confirm email* for instant sign-up, or leave it on for a confirmation email). For Google, enable
+   on (turn off *Confirm email* for instant sign-up, or leave it on for a confirmation email). Google login is
+   turned off in the code for now; to bring it back, un-comment it (see `signInWithGoogle` in `src/lib/client/auth.ts`), enable
    **Google** and paste a Google OAuth client id/secret. Then *Authentication → URL Configuration*: set *Site URL* to
    your site and add `http://localhost:3000/account` and `https://YOUR-SITE/account` to *Redirect URLs*.
 5. `npm install` then `npm run dev` and open http://localhost:3000.

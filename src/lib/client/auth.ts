@@ -150,15 +150,18 @@ export async function signUpWithEmail(email: string, password: string): Promise<
   return Boolean(data.session);
 }
 
-export async function signInWithGoogle(): Promise<void> {
-  await startListening();
-  const client = await loadSupabaseBrowser();
-  const { error } = await client.auth.signInWithOAuth({
-    provider: "google",
-    options: { redirectTo: `${window.location.origin}/account` },
-  });
-  errorMessage(error);
-}
+// Google login is turned off for now (email only). To re-enable: un-comment this function, then the
+// import and the "Continue with Google" button in src/components/account/AccountView.tsx. Supabase also
+// needs the Google provider enabled with a web OAuth client id/secret (see README step 4).
+// export async function signInWithGoogle(): Promise<void> {
+//   await startListening();
+//   const client = await loadSupabaseBrowser();
+//   const { error } = await client.auth.signInWithOAuth({
+//     provider: "google",
+//     options: { redirectTo: `${window.location.origin}/account` },
+//   });
+//   errorMessage(error);
+// }
 
 export async function signOut(): Promise<void> {
   const client = await loadSupabaseBrowser();
