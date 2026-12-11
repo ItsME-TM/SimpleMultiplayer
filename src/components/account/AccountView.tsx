@@ -5,7 +5,9 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { TextInput } from "@/components/ui/TextInput";
-import { signInWithEmail, signInWithGoogle, signOut, signUpWithEmail, useAuth } from "@/lib/client/auth";
+// Google login is turned off for now. To bring it back, add `signInWithGoogle` to this import,
+// un-comment it in src/lib/client/auth.ts, and un-comment the button below.
+import { signInWithEmail, signOut, signUpWithEmail, useAuth } from "@/lib/client/auth";
 import { COINS_FOR_DRAW, COINS_FOR_WIN, DAILY_GAME_COIN_CAP, getAvatar, STARTING_COINS } from "@/lib/store/catalog";
 import { AvatarBadge } from "./AvatarBadge";
 
@@ -54,6 +56,7 @@ function SignInForm() {
         </p>
       </div>
 
+      {/* Google login is turned off for now (email only). Un-comment to re-enable, see note at the imports.
       <Button variant="secondary" disabled={isBusy} onClick={() => void run(signInWithGoogle)}>
         <span className="text-base">G</span> Continue with Google
       </Button>
@@ -61,6 +64,7 @@ function SignInForm() {
       <div className="flex items-center gap-3 text-xs text-muted">
         <span className="h-px flex-1 bg-line" /> or use email <span className="h-px flex-1 bg-line" />
       </div>
+      */}
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <TextInput
