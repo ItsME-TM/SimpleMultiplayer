@@ -25,21 +25,21 @@ export function FiveInARowBoard({ room, mySeat, isSending, onMove }: GameBoardPr
               disabled={!canPlay}
               onClick={() => onMove(move)}
               className={
-                "group relative flex aspect-square items-center justify-center bg-page/60 " +
-                (canPlay ? "cursor-pointer" : "cursor-default")
+                "group relative flex aspect-square select-none items-center justify-center bg-page/60 " +
+                (canPlay ? "cursor-pointer active:bg-accent/30" : "cursor-default")
               }
             >
               {/* Grid lines through the middle of each cell, like a go board. */}
               <span className="absolute inset-x-0 top-1/2 h-px bg-line" />
               <span className="absolute inset-y-0 left-1/2 w-px bg-line" />
               {cell === null && canPlay && (
-                <span className="relative h-3/4 w-3/4 rounded-full opacity-0 transition group-hover:opacity-40 bg-ink" />
+                <span className="relative h-3/4 w-3/4 rounded-full opacity-0 transition group-hover:opacity-40 group-active:opacity-60 bg-ink" />
               )}
               {cell !== null && (
                 <span
                   className={
                     `animate-pop-in relative h-4/5 w-4/5 rounded-full ${SEAT_BACKGROUND_CLASS[cell]} ` +
-                    (isWinningCell ? "ring-2 ring-warning " : "") +
+                    (isWinningCell ? "animate-win-pulse ring-2 ring-warning " : "") +
                     (isLastMove && !isWinningCell ? "ring-2 ring-ink/70" : "")
                   }
                 />

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { BoardFeedback } from "@/components/games/BoardFeedback";
+import { haptic } from "@/components/games/feedback";
 import { GameBoard } from "@/components/games/GameBoard";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
@@ -85,6 +87,11 @@ export function RoomView({ code }: { code: string }) {
   const { room, isLoading, loadError, applyRoomUpdate } = useRoom(code);
   const [isSending, setIsSending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Bumped on every error and every "not your turn" tap, so the message shakes again.
+  const [errorCount, setErrorCount] = useState(0);
+  const [waitTaps, setWaitTaps] = useState(0);
+  const [lastStatus, setLastStatus] = useState<Room["status"] | null>(null);
+  const [celebrateKey, setCelebrateKey] = useState<number | null>(null);
   const isSeated = Boolean(room && player && room.players.some((roomPlayer) => roomPlayer.id === player.id));
   const needsPrivateView = Boolean(room && isSeated && getGameInfo(room.game_type).hasPrivateView);
   const privateView = usePrivateView(room, player ?? null, needsPrivateView);
@@ -101,8 +108,14 @@ export function RoomView({ code }: { code: string }) {
       return sendMove(code, player, move);
     },
     applyRoomUpdate,
-    onError: setActionError,
+    onError: showError,
   });
+
+  function showError(message: string) {
+    setActionError(message);
+    setErrorCount((count) => count + 1);
+    haptic([20, 40, 20]);
+  }
 
   async function runAction(action: () => Promise<Room>) {
     setIsSending(true);
@@ -111,7 +124,7 @@ export function RoomView({ code }: { code: string }) {
       const updatedRoom = await action();
       applyRoomUpdate(updatedRoom);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : "Something went wrong.");
+      showError(error instanceof Error ? error.message : "Something went wrong.");
     } finally {
       setIsSending(false);
     }
@@ -137,10 +150,18 @@ export function RoomView({ code }: { code: string }) {
 
   function playMove(move: unknown) {
     setActionError(null);
+    haptic(8);
     // Predictable games show the move at once and save it in the background.
     if (!optimistic.submitMove(move)) {
       withPlayer((credentials) => sendMove(code, credentials, move));
     }
+  }
+
+  // Confetti only when a game ends while you watch, not when opening a finished room.
+  const shownStatus = (optimistic.room ?? room)?.status ?? null;
+  if (shownStatus !== lastStatus) {
+    setLastStatus(shownStatus);
+    setCelebrateKey(lastStatus === "playing" && shownStatus === "finished" ? (celebrateKey ?? 0) + 1 : null);
   }
 
   if (isLoading || !room || !isLoaded) {
@@ -160,6 +181,8 @@ export function RoomView({ code }: { code: string }) {
   const roomHasFreeSeat = room.players.length < PLAYER_COUNT;
   const status = getStatusMessage(gameRoom, mySeat);
   const hostName = room.players[0]?.name ?? "A friend";
+  const { result } = gameRoom.state;
+  const viewerWon = result.status === "win" && result.winnerSeat !== null && (isSpectator || result.winnerSeat === mySeat);
 
   return (
     <div className="flex flex-col gap-3 sm:gap-5">
@@ -207,24 +230,42 @@ export function RoomView({ code }: { code: string }) {
 
       {room.status !== "waiting" && (
         <Panel className="flex flex-col gap-3 sm:gap-5">
-          <p aria-live="polite" className={`text-center text-base font-semibold sm:text-lg ${STATUS_TONE_CLASS[status.tone]}`}>
+          <p
+            key={`${status.text}-${waitTaps}`}
+            aria-live="polite"
+            className={
+              `text-center text-base font-semibold sm:text-lg ${STATUS_TONE_CLASS[status.tone]} ` +
+              (waitTaps > 0 && status.tone === "waiting" ? "animate-shake" : "animate-pop-in")
+            }
+          >
             {status.text}
           </p>
 
           {/* Shown next to the board so it is visible without scrolling on phones. */}
           {actionError && (
-            <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-center text-sm text-danger">
+            <p
+              key={errorCount}
+              role="alert"
+              className="animate-shake rounded-lg bg-danger/10 px-3 py-2 text-center text-sm text-danger"
+            >
               {actionError}
             </p>
           )}
 
-          <GameBoard
-            room={shownRoom}
-            mySeat={mySeat}
-            isSending={optimistic.canPredict ? false : isSending}
-            privateView={privateView}
-            onMove={playMove}
-          />
+          <BoardFeedback
+            isPlaying={gameRoom.status === "playing" && !isSpectator}
+            isMyMove={gameRoom.status === "playing" && !isSpectator && status.tone === "good"}
+            showCelebration={celebrateKey !== null && viewerWon}
+            onWaitTap={() => setWaitTaps((count) => count + 1)}
+          >
+            <GameBoard
+              room={shownRoom}
+              mySeat={mySeat}
+              isSending={optimistic.canPredict ? false : isSending}
+              privateView={privateView}
+              onMove={playMove}
+            />
+          </BoardFeedback>
 
           {coinsEarned !== null && (
             <p className="animate-pop-in text-center font-bold text-warning">🪙 +{coinsEarned} coins!</p>

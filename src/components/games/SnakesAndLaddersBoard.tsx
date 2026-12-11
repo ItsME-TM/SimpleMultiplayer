@@ -60,7 +60,8 @@ export function SnakesAndLaddersBoard({ room, mySeat, isSending, onMove }: GameB
               key={square}
               className={
                 "relative flex aspect-square flex-col items-center justify-center rounded-sm text-[9px] leading-tight sm:text-[10px] " +
-                (ladderTo ? "bg-emerald-800/70" : snakeTo ? "bg-red-900/70" : square % 2 === 0 ? "bg-surface-raised" : "bg-surface")
+                (ladderTo ? "bg-emerald-800/70" : snakeTo ? "bg-red-900/70" : square % 2 === 0 ? "bg-surface-raised" : "bg-surface") +
+                (lastRoll && square === lastRoll.final ? " ring-2 ring-warning ring-inset" : "")
               }
               title={ladderTo ? `Ladder to ${ladderTo}` : snakeTo ? `Snake to ${snakeTo}` : undefined}
             >
@@ -69,7 +70,11 @@ export function SnakesAndLaddersBoard({ room, mySeat, isSending, onMove }: GameB
               {snakeTo && <span>🐍{snakeTo}</span>}
               <span className="absolute bottom-0.5 flex gap-0.5">
                 {SEATS.filter((seat) => positions[seat] === square).map((seat) => (
-                  <span key={seat} className={`h-2.5 w-2.5 rounded-full border border-black/40 sm:h-3 sm:w-3 ${SEAT_BACKGROUND_CLASS[seat]}`} />
+                  <span
+                    // Keyed by square so the token pops in where it lands.
+                    key={`${seat}-${square}`}
+                    className={`h-2.5 w-2.5 animate-pop-in rounded-full border border-black/40 shadow sm:h-3 sm:w-3 ${SEAT_BACKGROUND_CLASS[seat]}`}
+                  />
                 ))}
               </span>
             </div>
@@ -77,7 +82,7 @@ export function SnakesAndLaddersBoard({ room, mySeat, isSending, onMove }: GameB
         })}
       </div>
       <div className="flex items-center gap-4">
-        <span key={room.version} className="animate-pop-in text-5xl">
+        <span key={room.version} className="animate-dice-roll inline-block text-5xl">
           {lastRoll ? DIE_FACES[lastRoll.roll - 1] : "🎲"}
         </span>
         {mySeat !== null && room.status === "playing" && (
@@ -86,7 +91,11 @@ export function SnakesAndLaddersBoard({ room, mySeat, isSending, onMove }: GameB
           </Button>
         )}
       </div>
-      {lastText && <p className="text-sm text-muted">{lastText}</p>}
+      {lastText && (
+        <p key={room.version} className="animate-pop-in text-sm text-muted">
+          {lastText}
+        </p>
+      )}
       <p className="text-xs text-muted">Land exactly on 100 to win. Rolling past it bounces you back.</p>
     </div>
   );

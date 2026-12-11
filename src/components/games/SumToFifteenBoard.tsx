@@ -28,11 +28,13 @@ export function SumToFifteenBoard({ room, mySeat, isSending, onMove }: GameBoard
               className={
                 "flex aspect-square items-center justify-center rounded-2xl border text-4xl font-bold transition " +
                 (owner !== null ? `${SEAT_BACKGROUND_CLASS[owner]} border-transparent text-page ` : "border-line bg-surface-raised ") +
-                (winningNumbers.includes(number) ? "ring-4 ring-warning " : "") +
-                (canPlay ? "cursor-pointer hover:-translate-y-1 hover:border-accent" : "cursor-default")
+                (winningNumbers.includes(number) ? "animate-win-pulse ring-4 ring-warning " : "") +
+                (canPlay ? "cursor-pointer select-none hover:-translate-y-1 hover:border-accent active:scale-95 active:bg-accent/20" : "cursor-default")
               }
             >
-              {number}
+              <span key={owner ?? "free"} className={owner !== null ? "animate-pop-in" : ""}>
+                {number}
+              </span>
             </button>
           );
         })}

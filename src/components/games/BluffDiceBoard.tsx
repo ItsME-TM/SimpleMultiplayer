@@ -35,7 +35,9 @@ function DiceRow({ dice, highlightFace }: { dice: number[]; highlightFace?: numb
       {dice.map((value, index) => (
         <span
           key={index}
-          className={`text-4xl leading-none ${highlightFace === value ? "text-accent" : highlightFace ? "opacity-40" : ""}`}
+          // Dice tumble in one after another when the row first shows.
+          style={{ animationDelay: `${index * 60}ms` }}
+          className={`inline-block animate-dice-roll text-4xl leading-none [animation-fill-mode:both] ${highlightFace === value ? "text-accent" : highlightFace ? "opacity-40" : ""}`}
         >
           {dieFace(value)}
         </span>
@@ -69,7 +71,9 @@ function RevealPanel({ room, mySeat, reveal }: { room: Room; mySeat: Seat | null
       <p className="text-sm">
         {caller} called {bidderPossessive} bid of <span className="font-bold">{bidText(reveal.bid)}</span>. There{" "}
         {reveal.count === 1 ? "was" : "were"} <span className="font-bold">{reveal.count}</span>.{" "}
-        <span className={toneClass}>{wasBluff ? "Bluff caught!" : "The bid was true!"}</span>{" "}
+        <span className={`inline-block font-semibold ${toneClass} ${wasBluff ? "animate-shake" : "animate-pop-in"}`}>
+          {wasBluff ? "Bluff caught!" : "The bid was true!"}
+        </span>{" "}
         {loser} {loser === "You" ? "lose" : "loses"} a die.
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -124,7 +128,7 @@ function BidControls({ currentBid, totalDice, canPlay, onMove }: BidControlsProp
             onClick={() => setFace(value)}
             aria-label={`Face ${value}`}
             aria-pressed={face === value}
-            className={`rounded-lg px-1 text-4xl leading-none transition disabled:opacity-50 ${
+            className={`rounded-lg px-1 text-4xl leading-none transition enabled:active:scale-90 disabled:opacity-50 ${
               face === value ? "bg-accent/30 ring-2 ring-accent" : "hover:bg-surface-raised"
             }`}
           >
@@ -168,7 +172,7 @@ export function BluffDiceBoard({ room, mySeat, isSending, privateView, onMove }:
         ))}
       </div>
 
-      {lastReveal && <RevealPanel room={room} mySeat={mySeat} reveal={lastReveal} />}
+      {lastReveal && <RevealPanel key={round} room={room} mySeat={mySeat} reveal={lastReveal} />}
 
       {isPlaying && (
         <>
@@ -185,7 +189,7 @@ export function BluffDiceBoard({ room, mySeat, isSending, privateView, onMove }:
 
           <div className="text-center">
             {bid && bidderSeat !== null ? (
-              <p className="text-lg">
+              <p key={`${bid.quantity}-${bid.face}`} className="animate-pop-in text-lg">
                 <span className={SEAT_TEXT_CLASS[bidderSeat]}>{seatName(room, mySeat, bidderSeat)}</span>{" "}
                 {bidderSeat === mySeat ? "bid" : "bids"}: <span className="text-2xl font-bold">{bidText(bid)}</span>
               </p>
@@ -197,7 +201,7 @@ export function BluffDiceBoard({ room, mySeat, isSending, privateView, onMove }:
           {mySeat !== null && (
             <div className="flex flex-col items-center gap-1">
               <p className="text-xs text-muted">Your cup (only you can see it)</p>
-              {myDice ? <DiceRow dice={myDice} /> : <HiddenCup count={diceCounts[mySeat]} />}
+              {myDice ? <DiceRow key={round} dice={myDice} /> : <HiddenCup count={diceCounts[mySeat]} />}
             </div>
           )}
 

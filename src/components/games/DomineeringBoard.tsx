@@ -30,6 +30,8 @@ export function DomineeringBoard({ room, mySeat, isSending, onMove }: GameBoardP
               aria-label={`Square ${index + 1}`}
               disabled={!canPlay}
               onMouseEnter={() => setHovered(index)}
+              // On touch there is no hover: preview the domino while the finger is down.
+              onPointerDown={() => setHovered(index)}
               onClick={() => onMove(move)}
               className={
                 `${cellButtonClass(canPlay)} ` +

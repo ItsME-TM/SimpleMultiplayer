@@ -24,7 +24,7 @@ export function UltimateTicTacToeBoard({ room, mySeat, isSending, onMove }: Game
               key={board}
               className={
                 "relative grid grid-cols-3 gap-0.5 rounded-xl border-2 p-1 " +
-                (winningBoards.includes(board) ? "border-warning bg-warning/15 " : highlight ? "border-accent bg-accent/10 " : "border-line bg-surface-raised ")
+                (winningBoards.includes(board) ? "animate-win-pulse border-warning bg-warning/15 " : highlight ? "border-accent bg-accent/10 " : "border-line bg-surface-raised ")
               }
             >
               {NINE.map((cell) => {
@@ -40,17 +40,17 @@ export function UltimateTicTacToeBoard({ room, mySeat, isSending, onMove }: Game
                     disabled={!canPlay}
                     onClick={() => onMove(move)}
                     className={
-                      "flex aspect-square items-center justify-center rounded-md bg-page/60 text-sm font-bold sm:text-lg " +
+                      "flex aspect-square select-none items-center justify-center rounded-md bg-page/60 text-sm font-bold transition sm:text-lg " +
                       (index === lastMove ? "ring-2 ring-warning " : "") +
-                      (canPlay ? "cursor-pointer hover:bg-accent/30" : "cursor-default")
+                      (canPlay ? "cursor-pointer hover:bg-accent/30 active:scale-90 active:bg-accent/50" : "cursor-default")
                     }
                   >
-                    {mark !== null && <span className={SEAT_TEXT_CLASS[mark]}>{MARKS[mark]}</span>}
+                    {mark !== null && <span className={`${index === lastMove ? "animate-pop-in " : ""}${SEAT_TEXT_CLASS[mark]}`}>{MARKS[mark]}</span>}
                   </button>
                 );
               })}
               {outcome !== null && (
-                <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-page/70 text-6xl font-bold">
+                <div className="absolute inset-0 flex animate-pop-in items-center justify-center rounded-xl bg-page/70 text-6xl font-bold">
                   {outcome === "draw" ? <span className="text-muted">–</span> : <span className={SEAT_TEXT_CLASS[outcome]}>{MARKS[outcome]}</span>}
                 </div>
               )}

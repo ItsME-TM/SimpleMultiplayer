@@ -3,12 +3,14 @@
 import { countDiscs, findFlips, REVERSI_SIZE, type ReversiMove, type ReversiState } from "@/lib/games/reversi";
 import { SEAT_BACKGROUND_CLASS } from "@/lib/games/seatStyles";
 import { cellButtonClass, isMyTurn, seatName } from "./boardHelpers";
+import { usePreviousBoard } from "./feedback";
 import type { GameBoardProps } from "./gameBoardProps";
 import { ScoreBar } from "./ScoreBar";
 
 export function ReversiBoard({ room, mySeat, isSending, onMove }: GameBoardProps<ReversiState>) {
   const { board, lastMoveIndex, passedSeat } = room.state;
   const myTurn = isMyTurn(room, mySeat);
+  const previousBoard = usePreviousBoard(board);
 
   return (
     <div className="flex flex-col items-center gap-4">
@@ -31,9 +33,15 @@ export function ReversiBoard({ room, mySeat, isSending, onMove }: GameBoardProps
             >
               {cell !== null && (
                 <span
+                  // Keyed by colour so a flipped disc remounts and plays its flip.
+                  key={cell}
                   className={
                     `absolute inset-1 rounded-full ${SEAT_BACKGROUND_CLASS[cell]} ` +
-                    (index === lastMoveIndex ? "animate-pop-in ring-2 ring-warning" : "")
+                    (index === lastMoveIndex
+                      ? "animate-pop-in ring-2 ring-warning"
+                      : previousBoard && previousBoard[index] !== null && previousBoard[index] !== cell
+                        ? "animate-flip-in"
+                        : "")
                   }
                 />
               )}

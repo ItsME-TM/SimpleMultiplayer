@@ -40,7 +40,7 @@ export function ColorFloodBoard({ room, mySeat, isSending, onMove }: GameBoardPr
               }
             >
               {isCorner && owner !== null && "🏠"}
-              {!isCorner && owner !== null && <span className="h-1.5 w-1.5 rounded-full bg-black/40" />}
+              {!isCorner && owner !== null && <span className="h-1.5 w-1.5 animate-pop-in rounded-full bg-black/40" />}
             </div>
           );
         })}
@@ -61,7 +61,7 @@ export function ColorFloodBoard({ room, mySeat, isSending, onMove }: GameBoardPr
                 className={
                   `h-11 w-11 rounded-full border-4 transition ${paletteClass} ` +
                   (heldBy === 0 || heldBy === 1 ? `${SEAT_BORDER_CLASS[heldBy]} opacity-40 ` : "border-transparent ") +
-                  (canPick ? "cursor-pointer hover:scale-110" : "cursor-not-allowed")
+                  (canPick ? "cursor-pointer hover:scale-110 active:scale-90" : "cursor-not-allowed")
                 }
               />
             );

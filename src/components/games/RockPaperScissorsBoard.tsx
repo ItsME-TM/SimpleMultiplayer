@@ -41,7 +41,7 @@ export function RockPaperScissorsBoard({ room, mySeat, isSending, onMove }: Game
       <div className="flex items-center gap-6 text-center">
         {SEATS.map((seat) => (
           <div key={seat} className="min-w-24">
-            <div className={`text-4xl font-bold ${SEAT_TEXT_CLASS[seat]}`}>{scores[seat]}</div>
+            <div key={scores[seat]} className={`animate-bump text-4xl font-bold ${SEAT_TEXT_CLASS[seat]}`}>{scores[seat]}</div>
             <div className="text-xs text-muted">
               {nameOf(seat)} {hasChosen[seat] && room.status === "playing" ? "· picked ✓" : ""}
             </div>
@@ -51,12 +51,24 @@ export function RockPaperScissorsBoard({ room, mySeat, isSending, onMove }: Game
       <p className="text-xs text-muted">First to {winsNeeded} wins</p>
 
       {lastRound && (
-        <div className="animate-pop-in rounded-2xl border border-line bg-surface-raised px-5 py-3 text-center">
+        <div key={lastRound.round} className="animate-pop-in rounded-2xl border border-line bg-surface-raised px-5 py-3 text-center">
           <div className="text-xs text-muted">Round {lastRound.round}</div>
           <div className="my-1 flex items-center justify-center gap-4 text-4xl">
-            <span title={nameOf(0)}>{CHOICE_EMOJI[lastRound.choices[0]]}</span>
-            <span className="text-sm text-muted">vs</span>
-            <span title={nameOf(1)}>{CHOICE_EMOJI[lastRound.choices[1]]}</span>
+            {/* Both hands shake in, then the round winner's hand bumps. */}
+            {SEATS.map((seat) => (
+              <span
+                key={seat}
+                title={nameOf(seat)}
+                className={
+                  "inline-block " +
+                  (lastRound.winnerSeat === seat ? "animate-bump" : lastRound.winnerSeat === null ? "animate-shake" : "opacity-60")
+                }
+                style={seat === 1 ? { order: 2 } : undefined}
+              >
+                {CHOICE_EMOJI[lastRound.choices[seat]]}
+              </span>
+            ))}
+            <span className="order-1 text-sm text-muted">vs</span>
           </div>
           <div className="text-sm font-semibold">{describeRoundWinner(lastRound.winnerSeat)}</div>
         </div>
@@ -75,7 +87,7 @@ export function RockPaperScissorsBoard({ room, mySeat, isSending, onMove }: Game
                 className={
                   "flex aspect-square flex-col items-center justify-center gap-1 rounded-2xl border border-line " +
                   "bg-surface-raised text-5xl transition disabled:cursor-not-allowed disabled:opacity-40 " +
-                  (canPick ? "hover:-translate-y-1 hover:border-accent" : "")
+                  (canPick ? "select-none hover:-translate-y-1 hover:border-accent active:scale-90 active:bg-accent/20" : "")
                 }
               >
                 {CHOICE_EMOJI[choice]}

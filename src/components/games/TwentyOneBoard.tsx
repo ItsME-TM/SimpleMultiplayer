@@ -17,7 +17,7 @@ function Card({ card }: { card: PlayingCard }) {
   return (
     <span
       className={
-        "animate-pop-in flex h-20 w-14 flex-col justify-between rounded-lg border border-black/20 bg-white p-1 text-lg font-bold shadow " +
+        "animate-flip-in flex h-20 w-14 flex-col justify-between rounded-lg border border-black/20 bg-white p-1 text-lg font-bold shadow " +
         (isRed ? "text-red-600" : "text-slate-900")
       }
     >
@@ -44,7 +44,7 @@ export function TwentyOneBoard({ room, mySeat, isSending, onMove }: GameBoardPro
           <div key={seat} className={`w-full max-w-md rounded-2xl border-2 bg-emerald-900/40 p-3 ${SEAT_BORDER_CLASS[seat]}`}>
             <div className="mb-2 flex justify-between text-sm">
               <span className={SEAT_TEXT_CLASS[seat]}>{seatName(room, mySeat, seat)}</span>
-              <span className={isBust ? "font-bold text-danger" : "font-bold"}>
+              <span key={`${isBust}`} className={isBust ? "inline-block animate-shake font-bold text-danger" : "font-bold"}>
                 {total}
                 {isBust ? " · bust!" : standing[seat] ? " · standing" : ""}
               </span>

@@ -27,10 +27,13 @@ export function MancalaBoard({ room, mySeat, isSending, onMove }: GameBoardProps
         className={
           "flex aspect-square flex-col items-center justify-center rounded-full border-2 bg-amber-950/60 text-lg font-bold transition " +
           (lastSown.includes(index) ? "border-warning " : "border-amber-800 ") +
-          (canPlay ? "cursor-pointer hover:-translate-y-0.5 hover:border-accent" : "cursor-default")
+          (canPlay ? "cursor-pointer select-none hover:-translate-y-0.5 hover:border-accent active:scale-90" : "cursor-default")
         }
       >
-        {slots[index]}
+        {/* Pits that just got a seed bump, so you can follow the sowing. */}
+        <span key={`${slots[index]}-${lastSown.includes(index)}`} className={lastSown.includes(index) ? "inline-block animate-bump" : ""}>
+          {slots[index]}
+        </span>
         <span className="text-[10px] leading-none text-amber-200/70">{"•".repeat(Math.min(slots[index], 6))}</span>
       </button>
     );
@@ -39,7 +42,9 @@ export function MancalaBoard({ room, mySeat, isSending, onMove }: GameBoardProps
   function renderStore(seat: Seat) {
     return (
       <div className={`flex flex-col items-center justify-center rounded-full border-2 bg-amber-950/60 px-1 sm:px-2 ${SEAT_BORDER_CLASS[seat]}`}>
-        <span className={`text-2xl font-bold ${SEAT_TEXT_CLASS[seat]}`}>{slots[storeIndex(seat)]}</span>
+        <span key={slots[storeIndex(seat)]} className={`inline-block animate-bump text-2xl font-bold ${SEAT_TEXT_CLASS[seat]}`}>
+          {slots[storeIndex(seat)]}
+        </span>
         <span className="text-[10px] text-muted">{seatName(room, mySeat, seat)}</span>
       </div>
     );
@@ -56,7 +61,7 @@ export function MancalaBoard({ room, mySeat, isSending, onMove }: GameBoardProps
         {renderStore(bottomSeat)}
       </div>
       {extraTurn && room.status === "playing" && (
-        <p className="text-sm text-success">{seatName(room, mySeat, turnSeat)} landed in the store and goes again!</p>
+        <p className="animate-pop-in text-sm text-success">{seatName(room, mySeat, turnSeat)} landed in the store and goes again!</p>
       )}
       <p className="text-xs text-muted">
         Pick a pit on your side to sow its seeds counter-clockwise. End in your store to go again; end in an empty pit of

@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import {
   CONNECT_FOUR_COLUMNS,
   CONNECT_FOUR_ROWS,
@@ -34,7 +35,7 @@ export function ConnectFourBoard({ room, mySeat, isSending, onMove }: GameBoardP
               onClick={() => onMove(move)}
               className={
                 "group flex flex-col gap-1 rounded-xl p-0.5 transition sm:gap-2 " +
-                (canPlay ? "cursor-pointer hover:bg-white/10" : "cursor-default")
+                (canPlay ? "cursor-pointer hover:bg-white/10 active:bg-white/20" : "cursor-default")
               }
             >
               {ROW_INDEXES.map((row) => {
@@ -44,14 +45,16 @@ export function ConnectFourBoard({ room, mySeat, isSending, onMove }: GameBoardP
                 const isLastMove = cellIndex === lastMoveIndex;
 
                 return (
-                  <span key={row} className="relative aspect-square w-full overflow-hidden rounded-full bg-page">
+                  <span key={row} className="relative aspect-square w-full rounded-full bg-page">
                     {cell !== null && (
                       <span
                         className={
                           `absolute inset-0 rounded-full ${SEAT_BACKGROUND_CLASS[cell]} ` +
-                          (isLastMove ? "animate-drop-in " : "") +
-                          (isWinningCell ? "ring-4 ring-warning ring-inset" : "")
+                          (isLastMove ? "animate-disc-drop " : "") +
+                          (isWinningCell ? "animate-win-pulse ring-4 ring-warning ring-inset" : "")
                         }
+                        // The disc falls from above the board, further for lower rows.
+                        style={isLastMove ? ({ "--drop-from": `-${(row + 1) * 125}%`, "--drop-rows": row + 1 } as CSSProperties) : undefined}
                       />
                     )}
                   </span>
