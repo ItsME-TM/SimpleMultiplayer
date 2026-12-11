@@ -8,9 +8,17 @@ import { Panel } from "@/components/ui/Panel";
 import { TextInput } from "@/components/ui/TextInput";
 import { usePlayer } from "@/hooks/usePlayer";
 import { createRoom } from "@/lib/client/roomsApi";
-import { GAME_CATALOG, GAME_CATEGORIES, type GameCategory, type GameInfo } from "@/lib/games/catalog";
+import {
+  GAME_CATALOG,
+  GAME_CATEGORIES,
+  maxPlayersOf,
+  playerCountLabel,
+  supportsPlayerCount,
+  type GameCategory,
+  type GameInfo,
+} from "@/lib/games/catalog";
 import type { GameType } from "@/lib/games/types";
-import { normalizeRoomCode, PLAYER_NAME_MAX_LENGTH, ROOM_CODE_LENGTH } from "@/lib/rooms/types";
+import { MAX_ROOM_MEMBERS, normalizeRoomCode, PLAYER_NAME_MAX_LENGTH, ROOM_CODE_LENGTH } from "@/lib/rooms/types";
 
 /** One-phone party games. They run entirely in the browser, so they live on their own pages, not in rooms. */
 const PARTY_GAMES = [
@@ -29,6 +37,24 @@ const PARTY_GAMES = [
     tagline: "Act out or describe as many words as you can before the timer runs out.",
   },
 ];
+
+/** Player-count filter chips. "5" also matches 6-player games, since few games need exactly 5. */
+const PLAYER_FILTERS: { count: number; label: string }[] = [
+  { count: 2, label: "2" },
+  { count: 3, label: "3" },
+  { count: 4, label: "4" },
+  { count: 5, label: "5+" },
+];
+
+function matchesPlayerFilter(game: GameInfo, count: number | null): boolean {
+  if (count === null) {
+    return true;
+  }
+  return count >= 5 ? maxPlayersOf(game) >= 5 : supportsPlayerCount(game, count);
+}
+
+/** Sentinel for "creating a lobby room" in the creating state. */
+const LOBBY = "lobby";
 
 const NAME_REQUIRED_MESSAGE = "Enter your name first, so your friend knows who's playing.";
 
@@ -58,13 +84,17 @@ export function HomeView() {
   const [joinError, setJoinError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<GameCategory | null>(null);
-  const [creatingGame, setCreatingGame] = useState<GameType | null>(null);
+  const [playerFilter, setPlayerFilter] = useState<number | null>(null);
+  const [creatingGame, setCreatingGame] = useState<GameType | typeof LOBBY | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
 
   const nameValue = nameDraft ?? player?.name ?? "";
   const hasName = nameValue.trim().length > 0;
   const visibleGames = GAME_CATALOG.filter(
-    (game) => (category === null || game.category === category) && matchesSearch(game, search),
+    (game) =>
+      (category === null || game.category === category) &&
+      matchesPlayerFilter(game, playerFilter) &&
+      matchesSearch(game, search),
   );
 
   /** The name field sits at the top of a long page, so bring it into view instead of failing silently. */
@@ -74,14 +104,15 @@ export function HomeView() {
     nameInputRef.current?.focus({ preventScroll: true });
   }
 
-  async function handleCreate(gameType: GameType) {
+  /** `gameType` null creates a lobby room where the group picks games together. */
+  async function handleCreate(gameType: GameType | null) {
     if (!hasName) {
       askForName();
       return;
     }
 
     setCreateError(null);
-    setCreatingGame(gameType);
+    setCreatingGame(gameType ?? LOBBY);
     try {
       const credentials = savePlayerName(nameValue);
       const room = await createRoom(gameType, credentials);
@@ -109,7 +140,7 @@ export function HomeView() {
     <div className="flex flex-col gap-5 sm:gap-6">
       <div className="pt-2 text-center sm:pt-8">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl">
-          Play with a friend. <span className="text-accent">Right now.</span>
+          Play with friends. <span className="text-accent">Right now.</span>
         </h1>
         <p className="mt-2 text-sm text-muted sm:mt-3 sm:text-base">
           Pick a game, share the link, and play live. No account needed.
@@ -174,6 +205,30 @@ export function HomeView() {
         </form>
       </Panel>
 
+      <button
+        type="button"
+        disabled={creatingGame !== null}
+        onClick={() => handleCreate(null)}
+        className={
+          "group flex items-center gap-3 rounded-2xl border-2 border-accent bg-accent/15 p-4 text-left shadow-xl transition sm:gap-4 sm:p-5 " +
+          "hover:bg-accent/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-70"
+        }
+      >
+        <div className="text-3xl sm:text-4xl" aria-hidden>
+          🎪
+        </div>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-bold sm:text-lg">Create a game room</h2>
+          <p className="text-xs font-semibold text-accent">2 to {MAX_ROOM_MEMBERS} people · each on their own phone</p>
+          <p className="mt-1 text-sm text-muted">
+            Get your friends in first, then pick any game together. Switch games whenever you like, same room.
+          </p>
+        </div>
+        <span className="shrink-0 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-on-accent group-hover:bg-accent-strong">
+          {creatingGame === LOBBY ? "Creating…" : "Create"}
+        </span>
+      </button>
+
       <section aria-labelledby="party-heading" className="flex flex-col gap-3">
         <h2 id="party-heading" className="text-lg font-bold">
           Party games <span className="text-sm font-normal text-muted">· pass one phone around</span>
@@ -207,7 +262,7 @@ export function HomeView() {
             </h2>
             <span className="shrink-0 text-sm text-muted">{visibleGames.length} games</span>
           </div>
-          <p className="text-sm text-muted">Tap a game to create a room, then send your friend the link.</p>
+          <p className="text-sm text-muted">Tap a game to create a room for it, then send your friends the link.</p>
         </div>
 
         <TextInput
@@ -236,6 +291,30 @@ export function HomeView() {
           ))}
         </div>
 
+        <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
+          <span className="shrink-0 text-sm text-muted">👥 Players:</span>
+          <button
+            type="button"
+            aria-pressed={playerFilter === null}
+            onClick={() => setPlayerFilter(null)}
+            className={chipClass(playerFilter === null)}
+          >
+            Any
+          </button>
+          {PLAYER_FILTERS.map((item) => (
+            <button
+              key={item.count}
+              type="button"
+              aria-pressed={playerFilter === item.count}
+              aria-label={`${item.label} players`}
+              onClick={() => setPlayerFilter(playerFilter === item.count ? null : item.count)}
+              className={chipClass(playerFilter === item.count)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
         {createError && (
           <p role="alert" className="text-center text-sm text-danger">
             {createError}
@@ -243,7 +322,9 @@ export function HomeView() {
         )}
 
         {visibleGames.length === 0 ? (
-          <p className="py-8 text-center text-muted">No games match “{search}”.</p>
+          <p className="py-8 text-center text-muted">
+            {search.trim() ? `No games match “${search}”.` : "No games match these filters."}
+          </p>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
             {visibleGames.map((game) => {
@@ -265,6 +346,7 @@ export function HomeView() {
                     {game.icon}
                   </span>
                   <span className="font-bold leading-tight sm:text-lg">{game.name}</span>
+                  <span className="text-xs font-semibold text-accent/90">👥 {playerCountLabel(game)}</span>
                   <span className="line-clamp-2 text-xs text-muted sm:line-clamp-none sm:text-sm">{game.tagline}</span>
                   <span className="mt-auto pt-1 text-sm font-semibold text-accent">
                     {isCreating ? "Creating room…" : "Create room →"}

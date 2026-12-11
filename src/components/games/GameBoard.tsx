@@ -50,10 +50,18 @@ const BOARDS: Record<GameType, AnyBoard> = {
   "corner-race": lazyBoard(() => import("./CornerRaceBoard").then((m) => m.CornerRaceBoard)),
   "word-race": lazyBoard(() => import("./WordRaceBoard").then((m) => m.WordRaceBoard)),
   "bluff-dice": lazyBoard(() => import("./BluffDiceBoard").then((m) => m.BluffDiceBoard)),
+  "land-grab": lazyBoard(() => import("./LandGrabBoard").then((m) => m.LandGrabBoard)),
+  "party-line": lazyBoard(() => import("./PartyLineBoard").then((m) => m.PartyLineBoard)),
+  "bomb-count": lazyBoard(() => import("./BombCountBoard").then((m) => m.BombCountBoard)),
+  "unique-pick": lazyBoard(() => import("./UniquePickBoard").then((m) => m.UniquePickBoard)),
+  "card-chain": lazyBoard(() => import("./CardChainBoard").then((m) => m.CardChainBoard)),
 };
 
 /** Picks the right board component for the room's game. */
 export function GameBoard(props: GameBoardProps<unknown>) {
+  if (!props.room.game_type) {
+    return null;
+  }
   const Board = BOARDS[props.room.game_type];
   return <Board {...props} />;
 }

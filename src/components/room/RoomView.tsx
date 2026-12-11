@@ -13,14 +13,15 @@ import { usePrivateView } from "@/hooks/usePrivateView";
 import { useRoom } from "@/hooks/useRoom";
 import { useRoomEmotes } from "@/hooks/useRoomEmotes";
 import { refreshAccount, useAuth } from "@/lib/client/auth";
-import { joinRoom, requestRematch, sendEmote, sendMove } from "@/lib/client/roomsApi";
-import { getGameInfo } from "@/lib/games/catalog";
-import { PLAYER_COUNT } from "@/lib/games/shared";
+import { joinRoom, requestRematch, returnToLobby, sendEmote, sendMove, startGame } from "@/lib/client/roomsApi";
+import { getGameInfo, maxPlayersOf, minPlayersOf } from "@/lib/games/catalog";
 import { getStatusMessage, type StatusTone } from "@/lib/games/status";
 import type { BaseGameState, Seat } from "@/lib/games/types";
-import type { PlayerCredentials, Room } from "@/lib/rooms/types";
+import { MAX_ROOM_MEMBERS, roomMembers, type PlayerCredentials, type Room } from "@/lib/rooms/types";
+import type { SeatEmotes } from "@/hooks/useRoomEmotes";
 import { EmoteBar } from "./EmoteBar";
 import { JoinPanel } from "./JoinPanel";
+import { LobbyPanel } from "./LobbyPanel";
 import { PlayersBar } from "./PlayersBar";
 import { RoomCodeChip } from "./RoomCodeChip";
 import { SharePanel } from "./SharePanel";
@@ -34,7 +35,20 @@ const STATUS_TONE_CLASS: Record<StatusTone, string> = {
 
 function findMySeat(room: Room, playerId: string | undefined): Seat | null {
   const seatIndex = room.players.findIndex((roomPlayer) => roomPlayer.id === playerId);
-  return seatIndex === -1 ? null : (seatIndex as Seat);
+  return seatIndex === -1 ? null : seatIndex;
+}
+
+/** Emotes arrive per room member; the game's player cards are per seat. */
+function emotesBySeat(room: Room, memberEmotes: SeatEmotes): SeatEmotes {
+  const members = roomMembers(room);
+  const bySeat: SeatEmotes = {};
+  room.players.forEach((roomPlayer, seat) => {
+    const memberIndex = members.findIndex((member) => member.id === roomPlayer.id);
+    if (memberIndex !== -1) {
+      bySeat[seat] = memberEmotes[memberIndex];
+    }
+  });
+  return bySeat;
 }
 
 /** The seat whose turn it is, used to highlight a player card (none for simultaneous games). */
@@ -92,8 +106,12 @@ export function RoomView({ code }: { code: string }) {
   const [waitTaps, setWaitTaps] = useState(0);
   const [lastStatus, setLastStatus] = useState<Room["status"] | null>(null);
   const [celebrateKey, setCelebrateKey] = useState<number | null>(null);
+  // "End game" needs a second tap so a stray touch can't stop everyone's game.
+  const [confirmEndVersion, setConfirmEndVersion] = useState<number | null>(null);
   const isSeated = Boolean(room && player && room.players.some((roomPlayer) => roomPlayer.id === player.id));
-  const needsPrivateView = Boolean(room && isSeated && getGameInfo(room.game_type).hasPrivateView);
+  const needsPrivateView = Boolean(
+    room && isSeated && room.game_type && room.status !== "lobby" && getGameInfo(room.game_type).hasPrivateView,
+  );
   const privateView = usePrivateView(room, player ?? null, needsPrivateView);
   const emotes = useRoomEmotes(room?.id);
   const { session, account } = useAuth();
@@ -175,14 +193,25 @@ export function RoomView({ code }: { code: string }) {
   // The board and status show this player's own moves before the server confirms them.
   const shownRoom = optimistic.room ?? room;
   const gameRoom = shownRoom as Room<BaseGameState>;
-  const gameInfo = getGameInfo(room.game_type);
+  const gameInfo = room.game_type && room.status !== "lobby" ? getGameInfo(room.game_type) : null;
+  const members = roomMembers(room);
+  const hostId = members[0]?.id;
+  const isMember = Boolean(player && members.some((member) => member.id === player.id));
   const mySeat = findMySeat(room, player?.id);
   const isSpectator = mySeat === null;
-  const roomHasFreeSeat = room.players.length < PLAYER_COUNT;
+  const roomHasSpace = members.length < MAX_ROOM_MEMBERS;
   const status = getStatusMessage(gameRoom, mySeat);
-  const hostName = room.players[0]?.name ?? "A friend";
+  const hostName = members[0]?.name ?? "A friend";
   const { result } = gameRoom.state;
   const viewerWon = result.status === "win" && result.winnerSeat !== null && (isSpectator || result.winnerSeat === mySeat);
+  const watchers = members.filter((member) => !room.players.some((roomPlayer) => roomPlayer.id === member.id));
+  const canStartEarly =
+    room.status === "waiting" && gameInfo !== null && isMember && room.players.length >= minPlayersOf(gameInfo);
+  const isConfirmingEnd = confirmEndVersion === room.version;
+
+  function start(gameType: NonNullable<Room["game_type"]>, playerIds?: string[]) {
+    withPlayer((credentials) => startGame(code, credentials, gameType, playerIds));
+  }
 
   return (
     <div className="flex flex-col gap-3 sm:gap-5">
@@ -195,14 +224,46 @@ export function RoomView({ code }: { code: string }) {
           ←
         </Link>
         <h1 className="min-w-0 flex-1 truncate text-lg font-bold sm:text-2xl">
-          <span aria-hidden>{gameInfo.icon}</span> {gameInfo.name}
+          {gameInfo ? (
+            <>
+              <span aria-hidden>{gameInfo.icon}</span> {gameInfo.name}
+            </>
+          ) : (
+            <>
+              <span aria-hidden>🎪</span> Game room
+            </>
+          )}
         </h1>
         <RoomCodeChip code={room.code} />
       </div>
 
-      <PlayersBar players={room.players} mySeat={mySeat} activeSeat={findActiveSeat(gameRoom)} emotes={emotes} />
+      {gameInfo ? (
+        <PlayersBar
+          players={room.players}
+          seatCount={room.status === "waiting" ? maxPlayersOf(gameInfo) : room.players.length}
+          mySeat={mySeat}
+          activeSeat={findActiveSeat(gameRoom)}
+          hostId={hostId}
+          emotes={emotesBySeat(room, emotes)}
+        />
+      ) : (
+        <PlayersBar
+          players={members}
+          seatCount={Math.max(members.length, 2)}
+          mySeat={player ? members.findIndex((member) => member.id === player.id) : null}
+          activeSeat={null}
+          hostId={hostId}
+          emotes={emotes}
+        />
+      )}
 
-      {!isSpectator && room.players.length === PLAYER_COUNT && (
+      {gameInfo && watchers.length > 0 && (
+        <p className="text-center text-xs text-muted">
+          👀 Watching: {watchers.map((member) => (member.id === player?.id ? "you" : member.name)).join(", ")}
+        </p>
+      )}
+
+      {isMember && members.length >= 2 && (
         <EmoteBar
           ownedItemIds={account?.ownedItemIds ?? []}
           isSignedIn={Boolean(session)}
@@ -210,11 +271,12 @@ export function RoomView({ code }: { code: string }) {
         />
       )}
 
-      {isSpectator && roomHasFreeSeat && (
+      {!isMember && roomHasSpace && (
         <JoinPanel
           hostName={hostName}
           savedName={player?.name ?? ""}
           isSending={isSending}
+          buttonLabel={room.status === "waiting" && gameInfo && room.players.length < maxPlayersOf(gameInfo) ? "Join game" : "Join room"}
           onJoin={(name) => {
             const credentials = savePlayerName(name);
             void runAction(() => joinRoom(code, credentials));
@@ -222,13 +284,37 @@ export function RoomView({ code }: { code: string }) {
         />
       )}
 
-      {isSpectator && !roomHasFreeSeat && (
+      {!isMember && !roomHasSpace && (
         <p className="text-center text-sm text-muted">This room is full - you are watching as a spectator 👀</p>
       )}
 
-      {room.status === "waiting" && !isSpectator && <SharePanel code={room.code} />}
+      {(room.status === "waiting" || room.status === "lobby") && isMember && <SharePanel code={room.code} />}
 
-      {room.status !== "waiting" && (
+      {room.status === "waiting" && isMember && (
+        <div className="flex flex-wrap justify-center gap-2">
+          {canStartEarly && gameInfo && maxPlayersOf(gameInfo) > room.players.length && (
+            <Button disabled={isSending} onClick={() => room.game_type && start(room.game_type)}>
+              Start now with {room.players.length} players ▶
+            </Button>
+          )}
+          <Button variant="secondary" disabled={isSending} onClick={() => withPlayer((credentials) => returnToLobby(code, credentials))}>
+            Pick a different game
+          </Button>
+        </div>
+      )}
+
+      {room.status === "lobby" && (
+        <LobbyPanel
+          members={members}
+          myId={player?.id}
+          canPick={isMember}
+          isSending={isSending}
+          lastGame={room.game_type}
+          onStart={(gameType, playerIds) => start(gameType, playerIds)}
+        />
+      )}
+
+      {room.status !== "waiting" && room.status !== "lobby" && (
         <Panel className="flex flex-col gap-3 sm:gap-5">
           <p
             key={`${status.text}-${waitTaps}`}
@@ -277,19 +363,44 @@ export function RoomView({ code }: { code: string }) {
             </p>
           )}
 
-          {room.status === "finished" && !isSpectator && (
-            <Button
-              className="mx-auto"
+          {room.status === "finished" && isMember && (
+            <div className="flex flex-wrap justify-center gap-2">
+              {!isSpectator && (
+                <Button disabled={isSending} onClick={() => withPlayer((credentials) => requestRematch(code, credentials))}>
+                  Play again 🔁
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                disabled={isSending}
+                onClick={() => withPlayer((credentials) => returnToLobby(code, credentials))}
+              >
+                Pick another game 🎪
+              </Button>
+            </div>
+          )}
+
+          {room.status === "playing" && !isSpectator && (
+            <button
+              type="button"
               disabled={isSending}
-              onClick={() => withPlayer((credentials) => requestRematch(code, credentials))}
+              onClick={() => {
+                if (isConfirmingEnd) {
+                  setConfirmEndVersion(null);
+                  withPlayer((credentials) => returnToLobby(code, credentials));
+                } else {
+                  setConfirmEndVersion(room.version);
+                }
+              }}
+              className={`mx-auto text-xs underline ${isConfirmingEnd ? "font-semibold text-danger" : "text-muted"}`}
             >
-              Play again 🔁
-            </Button>
+              {isConfirmingEnd ? "Tap again to end this game for everyone" : "End game and pick another"}
+            </button>
           )}
         </Panel>
       )}
 
-      {room.status === "waiting" && actionError && (
+      {(room.status === "waiting" || room.status === "lobby") && actionError && (
         <p role="alert" className="text-center text-sm text-danger">
           {actionError}
         </p>

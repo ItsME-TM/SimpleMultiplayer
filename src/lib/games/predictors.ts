@@ -34,6 +34,9 @@ const PREDICTABLE_ENGINES: Partial<Record<GameType, EngineLoader>> = {
   "color-flood": engine(() => import("./colorFlood").then((m) => m.colorFloodEngine)),
   "sum-to-fifteen": engine(() => import("./sumToFifteen").then((m) => m.sumToFifteenEngine)),
   "corner-race": engine(() => import("./cornerRace").then((m) => m.cornerRaceEngine)),
+  "land-grab": engine(() => import("./landGrab").then((m) => m.landGrabEngine)),
+  "party-line": engine(() => import("./partyLine").then((m) => m.partyLineEngine)),
+  "bomb-count": engine(() => import("./bombCount").then((m) => m.bombCountEngine)),
 };
 
 export type MovePredictor = (state: BaseGameState, seat: Seat, move: unknown) => MoveOutcome<BaseGameState, unknown>;

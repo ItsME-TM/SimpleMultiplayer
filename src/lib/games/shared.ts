@@ -1,9 +1,20 @@
 import type { GameResult, Seat } from "./types";
 
+/** Seats in a two-player game. Party games read their own count from the room. */
 export const PLAYER_COUNT = 2;
 
 export function otherSeat(seat: Seat): Seat {
   return seat === 0 ? 1 : 0;
+}
+
+/** The seat after `seat`, wrapping round the table. */
+export function nextSeat(seat: Seat, playerCount: number): Seat {
+  return (seat + 1) % playerCount;
+}
+
+/** [0, 1, ..., count - 1] */
+export function seatList(count: number): Seat[] {
+  return Array.from({ length: count }, (_, seat) => seat);
 }
 
 export function ongoingResult(): GameResult {
@@ -53,10 +64,9 @@ export function readStringField(move: unknown, fieldName: string): string | null
 }
 
 
-/** Winner by score, or a draw when the scores are equal. */
-export function resultFromScores(scores: [number, number]): GameResult {
-  if (scores[0] === scores[1]) {
-    return drawResult();
-  }
-  return winResult(scores[0] > scores[1] ? 0 : 1);
+/** Winner by score (highest wins), or a draw when several players share the top score. */
+export function resultFromScores(scores: readonly number[]): GameResult {
+  const best = Math.max(...scores);
+  const leaders = scores.flatMap((score, seat) => (score === best ? [seat] : []));
+  return leaders.length === 1 ? winResult(leaders[0]) : drawResult();
 }
