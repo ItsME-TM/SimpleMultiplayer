@@ -37,7 +37,10 @@ export type GameType =
   | "chess"
   | "yacht-dice"
   | "crazy-eights"
-  | "hearts";
+  | "hearts"
+  | "mafia"
+  | "i-doubt-it"
+  | "go-fish";
 
 /**
  * A seat is a player's position in the current game: 0 = first player, 1 = second, and so on.
@@ -49,7 +52,12 @@ export type ResultStatus = "ongoing" | "win" | "draw";
 
 export interface GameResult {
   status: ResultStatus;
+  /** The winner, or the first winner of a winning team. */
   winnerSeat: Seat | null;
+  /** Every winner, for team games (e.g. the whole town in Mafia). Absent for a single winner. */
+  winnerSeats?: Seat[];
+  /** Name of the winning team, e.g. "The town". */
+  winnerLabel?: string;
 }
 
 /** Running score of the games played in a row by the same seats (kept across rematches). */

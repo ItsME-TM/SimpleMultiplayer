@@ -25,6 +25,19 @@ export function winResult(winnerSeat: Seat): GameResult {
   return { status: "win", winnerSeat };
 }
 
+/** A whole team wins together. */
+export function teamWinResult(winnerSeats: Seat[], winnerLabel: string): GameResult {
+  return { status: "win", winnerSeat: winnerSeats[0] ?? null, winnerSeats, winnerLabel };
+}
+
+/** Every winning seat of a finished game (none for a draw). */
+export function winnersOf(result: GameResult): Seat[] {
+  if (result.status !== "win" || result.winnerSeat === null) {
+    return [];
+  }
+  return result.winnerSeats ?? [result.winnerSeat];
+}
+
 export function drawResult(): GameResult {
   return { status: "draw", winnerSeat: null };
 }
@@ -75,7 +88,7 @@ export function resultFromScores(scores: readonly number[]): GameResult {
 export function seriesWithResult(series: SeriesTally | undefined, result: GameResult, playerCount: number): SeriesTally {
   const wins = Array.from({ length: playerCount }, (_, seat) => series?.wins[seat] ?? 0);
   if (result.status === "win" && result.winnerSeat !== null) {
-    wins[result.winnerSeat] += 1;
+    winnersOf(result).forEach((seat) => (wins[seat] += 1));
     return { wins, draws: series?.draws ?? 0 };
   }
   return { wins, draws: (series?.draws ?? 0) + (result.status === "draw" ? 1 : 0) };

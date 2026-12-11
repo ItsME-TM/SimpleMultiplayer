@@ -1,9 +1,11 @@
 import type { ChessEndReason } from "./chess";
 import type { HiddenFleetState } from "./hiddenFleet";
+import type { MafiaState } from "./mafia";
 import type { NumberDuelState } from "./numberDuel";
 import type { RockPaperScissorsState } from "./rockPaperScissors";
 import type { UniquePickState } from "./uniquePick";
 import { sheetTotal, type YachtSheet } from "./yachtDice";
+import { winnersOf } from "./shared";
 import type { BaseGameState, Seat } from "./types";
 import type { Room } from "@/lib/rooms/types";
 
@@ -28,7 +30,7 @@ function finishedMessage(room: Room<BaseGameState>, mySeat: Seat | null): Status
   if (result.status === "draw" || result.winnerSeat === null || mySeat === null) {
     return { text: "Game over", tone: "neutral" };
   }
-  return result.winnerSeat === mySeat ? { text: "Game over 🎉", tone: "good" } : { text: "Game over", tone: "bad" };
+  return winnersOf(result).includes(mySeat) ? { text: "Game over 🎉", tone: "good" } : { text: "Game over", tone: "bad" };
 }
 
 /** Games where both players secretly choose each round (Rock Paper Scissors, Tug of War, Prize Bid). */
@@ -91,6 +93,21 @@ export function getStatusMessage(room: Room<BaseGameState>, mySeat: Seat | null)
     const state = room.state as UniquePickState;
     return everyonePicksMessage(room, mySeat, state.hasChosen, state.round);
   }
+  if (room.game_type === "mafia") {
+    const state = room.state as unknown as MafiaState;
+    const left = state.hasActed.filter((acted, seat) => !acted && state.alive[seat]).length;
+    const phase = state.phase === "night" ? `🌙 Night ${state.round}` : `☀️ Day ${state.round}`;
+    if (mySeat === null) {
+      return { text: `${phase}: ${left} still choosing…`, tone: "neutral" };
+    }
+    if (!state.alive[mySeat]) {
+      return { text: `${phase}: you're out, watching 👻`, tone: "neutral" };
+    }
+    if (!state.hasActed[mySeat]) {
+      return { text: state.phase === "night" ? `${phase}: make your secret pick!` : `${phase}: vote!`, tone: "good" };
+    }
+    return { text: `Waiting for ${left} more ${left === 1 ? "player" : "players"}…`, tone: "waiting" };
+  }
   if (room.game_type === "number-duel") {
     const state = room.state as NumberDuelState;
     if (state.phase === "picking") {
@@ -143,6 +160,10 @@ export function describeEnding(room: Room<BaseGameState>, mySeat: Seat | null = 
         : "Last card played!";
     case "yacht-dice":
       return `Final totals: ${namesWithScores(room, mySeat, (state.sheets as YachtSheet[]).map(sheetTotal))}`;
+    case "mafia":
+      return state.result && (state.result as { winnerLabel?: string }).winnerLabel === "The town"
+        ? "Every Mafia member was found. 🎉"
+        : "The Mafia matched the town in number and took over. 🕴️";
     case "hearts":
       return `Final scores (lowest wins): ${namesWithScores(room, mySeat, state.scores as number[])}`;
     default:

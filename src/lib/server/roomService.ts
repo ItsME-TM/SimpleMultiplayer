@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { getGameInfo, maxPlayersOf, minPlayersOf } from "@/lib/games/catalog";
 import { getGameEngine } from "@/lib/games/engines";
-import { ongoingResult, seriesWithResult } from "@/lib/games/shared";
+import { ongoingResult, seriesWithResult, winnersOf } from "@/lib/games/shared";
 import type { BaseGameState, GameType, Seat } from "@/lib/games/types";
 import {
   MAX_ROOM_MEMBERS,
@@ -294,8 +294,10 @@ function coinAwardsFor(loaded: LoadedRoom, nextState: BaseGameState): CoinAward[
   }
 
   if (nextState.result.status === "win" && nextState.result.winnerSeat !== null) {
-    const winnerUser = seatUsers[nextState.result.winnerSeat];
-    return winnerUser ? [{ user_id: winnerUser, amount: COINS_FOR_WIN, reason: "win" }] : [];
+    return winnersOf(nextState.result).flatMap((seat) => {
+      const winnerUser = seatUsers[seat];
+      return winnerUser ? [{ user_id: winnerUser, amount: COINS_FOR_WIN, reason: "win" as const }] : [];
+    });
   }
 
   return signedInUsers.map((userId) => ({ user_id: userId, amount: COINS_FOR_DRAW, reason: "draw" as const }));
