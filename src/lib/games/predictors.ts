@@ -37,6 +37,7 @@ const PREDICTABLE_ENGINES: Partial<Record<GameType, EngineLoader>> = {
   "land-grab": engine(() => import("./landGrab").then((m) => m.landGrabEngine)),
   "party-line": engine(() => import("./partyLine").then((m) => m.partyLineEngine)),
   "bomb-count": engine(() => import("./bombCount").then((m) => m.bombCountEngine)),
+  "chess": engine(() => import("./chess").then((m) => m.chessEngine)),
 };
 
 export type MovePredictor = (state: BaseGameState, seat: Seat, move: unknown) => MoveOutcome<BaseGameState, unknown>;
@@ -52,5 +53,9 @@ export async function loadMovePredictor(gameType: GameType): Promise<MovePredict
     return null;
   }
   const gameEngine = await load();
-  return (state, seat, move) => gameEngine.applyMove(state, {}, seat, move);
+  return (state, seat, move) => {
+    const outcome = gameEngine.applyMove(state, {}, seat, move);
+    // Keep the match score, as the server does.
+    return outcome.ok && state.series ? { ...outcome, state: { ...outcome.state, series: state.series } } : outcome;
+  };
 }

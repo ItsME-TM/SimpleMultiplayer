@@ -55,6 +55,10 @@ const BOARDS: Record<GameType, AnyBoard> = {
   "bomb-count": lazyBoard(() => import("./BombCountBoard").then((m) => m.BombCountBoard)),
   "unique-pick": lazyBoard(() => import("./UniquePickBoard").then((m) => m.UniquePickBoard)),
   "card-chain": lazyBoard(() => import("./CardChainBoard").then((m) => m.CardChainBoard)),
+  "chess": lazyBoard(() => import("./ChessBoard").then((m) => m.ChessBoard)),
+  "yacht-dice": lazyBoard(() => import("./YachtDiceBoard").then((m) => m.YachtDiceBoard)),
+  "crazy-eights": lazyBoard(() => import("./CrazyEightsBoard").then((m) => m.CrazyEightsBoard)),
+  "hearts": lazyBoard(() => import("./HeartsBoard").then((m) => m.HeartsBoard)),
 };
 
 /** Picks the right board component for the room's game. */

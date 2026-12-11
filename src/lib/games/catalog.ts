@@ -4,12 +4,13 @@ import type { GameType } from "./types";
  * Display info only. This file is imported by client components, so it must not import
  * any game engine: engines live in ./engines (server-only) to keep them out of the browser bundle.
  */
-export type GameCategory = "classic" | "strategy" | "luck" | "mind";
+export type GameCategory = "classic" | "strategy" | "cards" | "luck" | "mind";
 
 /** Filter chips on the home page, in display order. */
 export const GAME_CATEGORIES: { id: GameCategory; label: string; icon: string }[] = [
   { id: "classic", label: "Classics", icon: "♟️" },
   { id: "strategy", label: "Strategy", icon: "🧠" },
+  { id: "cards", label: "Cards", icon: "🃏" },
   { id: "luck", label: "Luck & dice", icon: "🎲" },
   { id: "mind", label: "Mind games", icon: "🤫" },
 ];
@@ -25,10 +26,19 @@ export interface GameInfo {
   /** Fewest and most seats. Both default to 2 (a two-player game). */
   minPlayers?: number;
   maxPlayers?: number;
+  /** Retired games stay playable in rooms that already have them, but can't be picked any more. */
+  retired?: boolean;
 }
 
-/** Display info for every game, in the order shown on the home page. */
-export const GAME_CATALOG: GameInfo[] = [
+/** Display info for every game, including retired ones, in the order shown on the home page. */
+const ALL_GAMES: GameInfo[] = [
+  {
+    type: "chess",
+    category: "classic",
+    name: "Chess",
+    tagline: "The real thing: castling, en passant, promotion. Checkmate to win.",
+    icon: "♚♛",
+  },
   {
     type: "tic-tac-toe",
     category: "classic",
@@ -182,10 +192,11 @@ export const GAME_CATALOG: GameInfo[] = [
   },
   {
     type: "twenty-one",
-    category: "luck",
+    category: "cards",
     name: "Twenty-One Duel",
-    tagline: "Hit or stand. Closest to 21 without busting wins.",
+    tagline: "One card hidden, the rest face up. Hit or stand, closest to 21 wins.",
     icon: "🃏2️⃣1️⃣",
+    hasPrivateView: true,
   },
   {
     type: "gem-hunt",
@@ -221,6 +232,8 @@ export const GAME_CATALOG: GameInfo[] = [
     name: "Sum to Fifteen",
     tagline: "Claim numbers 1-9. Three that add to 15 wins.",
     icon: "🔢➕",
+    // It plays exactly like Tic-Tac-Toe in disguise, so it no longer shows in the game list.
+    retired: true,
   },
   {
     type: "corner-race",
@@ -282,7 +295,7 @@ export const GAME_CATALOG: GameInfo[] = [
   },
   {
     type: "card-chain",
-    category: "luck",
+    category: "cards",
     name: "Card Chain",
     tagline: "Build the rows out from the 7s. Can't play? Pass. Empty your hand first.",
     icon: "🃏🔗",
@@ -290,7 +303,39 @@ export const GAME_CATALOG: GameInfo[] = [
     minPlayers: 3,
     maxPlayers: 6,
   },
+  {
+    type: "yacht-dice",
+    category: "luck",
+    name: "Yacht Dice",
+    tagline: "Roll five dice up to three times and fill your score sheet. Biggest total wins.",
+    icon: "🎲📋",
+    minPlayers: 2,
+    maxPlayers: 6,
+  },
+  {
+    type: "crazy-eights",
+    category: "cards",
+    name: "Crazy Eights",
+    tagline: "Match the suit or the number. Eights are wild. Empty your hand first.",
+    icon: "🃏8️⃣",
+    hasPrivateView: true,
+    minPlayers: 2,
+    maxPlayers: 6,
+  },
+  {
+    type: "hearts",
+    category: "cards",
+    name: "Hearts",
+    tagline: "Win tricks without taking hearts or the queen of spades. Lowest score wins.",
+    icon: "♥️♠️",
+    hasPrivateView: true,
+    minPlayers: 3,
+    maxPlayers: 6,
+  },
 ];
+
+/** Games that can be picked for a new room or game, in display order. */
+export const GAME_CATALOG: GameInfo[] = ALL_GAMES.filter((game) => !game.retired);
 
 export function minPlayersOf(game: GameInfo): number {
   return game.minPlayers ?? 2;
@@ -311,12 +356,13 @@ export function playerCountLabel(game: GameInfo): string {
   return min === max ? `${min} players` : `${min}-${max} players`;
 }
 
+/** True for a game that can be picked now (not retired). */
 export function isGameType(value: unknown): value is GameType {
   return GAME_CATALOG.some((game) => game.type === value);
 }
 
 export function getGameInfo(gameType: GameType): GameInfo {
-  const info = GAME_CATALOG.find((game) => game.type === gameType);
+  const info = ALL_GAMES.find((game) => game.type === gameType);
   if (!info) {
     throw new Error(`Unknown game type: ${gameType}`);
   }

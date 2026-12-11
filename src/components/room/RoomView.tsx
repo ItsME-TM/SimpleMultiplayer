@@ -15,11 +15,14 @@ import { useRoomEmotes } from "@/hooks/useRoomEmotes";
 import { refreshAccount, useAuth } from "@/lib/client/auth";
 import { joinRoom, requestRematch, returnToLobby, sendEmote, sendMove, startGame } from "@/lib/client/roomsApi";
 import { getGameInfo, maxPlayersOf, minPlayersOf } from "@/lib/games/catalog";
+import { shownSeries } from "@/lib/games/shared";
 import { getStatusMessage, type StatusTone } from "@/lib/games/status";
 import type { BaseGameState, Seat } from "@/lib/games/types";
 import { MAX_ROOM_MEMBERS, roomMembers, type PlayerCredentials, type Room } from "@/lib/rooms/types";
 import type { SeatEmotes } from "@/hooks/useRoomEmotes";
 import { EmoteBar } from "./EmoteBar";
+import { GameOverCard } from "./GameOverCard";
+import { HowToPlay } from "./HowToPlay";
 import { JoinPanel } from "./JoinPanel";
 import { LobbyPanel } from "./LobbyPanel";
 import { PlayersBar } from "./PlayersBar";
@@ -245,6 +248,7 @@ export function RoomView({ code }: { code: string }) {
           activeSeat={findActiveSeat(gameRoom)}
           hostId={hostId}
           emotes={emotesBySeat(room, emotes)}
+          seriesWins={room.status === "waiting" ? null : (shownSeries(gameRoom.state, room.players.length)?.wins ?? null)}
         />
       ) : (
         <PlayersBar
@@ -289,6 +293,8 @@ export function RoomView({ code }: { code: string }) {
       )}
 
       {(room.status === "waiting" || room.status === "lobby") && isMember && <SharePanel code={room.code} />}
+
+      {room.status === "waiting" && room.game_type && <HowToPlay gameType={room.game_type} defaultOpen />}
 
       {room.status === "waiting" && isMember && (
         <div className="flex flex-wrap justify-center gap-2">
@@ -353,6 +359,8 @@ export function RoomView({ code }: { code: string }) {
             />
           </BoardFeedback>
 
+          {room.status === "finished" && <GameOverCard room={gameRoom} mySeat={mySeat} />}
+
           {coinsEarned !== null && (
             <p className="animate-pop-in text-center font-bold text-warning">🪙 +{coinsEarned} coins!</p>
           )}
@@ -398,6 +406,10 @@ export function RoomView({ code }: { code: string }) {
             </button>
           )}
         </Panel>
+      )}
+
+      {room.status !== "waiting" && room.status !== "lobby" && room.game_type && (
+        <HowToPlay key={room.game_type} gameType={room.game_type} />
       )}
 
       {(room.status === "waiting" || room.status === "lobby") && actionError && (

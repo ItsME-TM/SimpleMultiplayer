@@ -33,7 +33,11 @@ export type GameType =
   | "unique-pick"
   | "bomb-count"
   | "party-line"
-  | "card-chain";
+  | "card-chain"
+  | "chess"
+  | "yacht-dice"
+  | "crazy-eights"
+  | "hearts";
 
 /**
  * A seat is a player's position in the current game: 0 = first player, 1 = second, and so on.
@@ -48,10 +52,19 @@ export interface GameResult {
   winnerSeat: Seat | null;
 }
 
+/** Running score of the games played in a row by the same seats (kept across rematches). */
+export interface SeriesTally {
+  /** Wins per seat. */
+  wins: number[];
+  draws: number;
+}
+
 /** Fields every game state shares, so the room service can treat games the same way. */
 export interface BaseGameState {
   result: GameResult;
   startingSeat: Seat;
+  /** Earlier games between these seats in this room. Set by the room service, never by engines. */
+  series?: SeriesTally;
 }
 
 export type MoveOutcome<TState, TSecret> =

@@ -168,7 +168,8 @@ CREATE TABLE public.rooms (
                     'prize-bid', 'color-flood', 'sum-to-fifteen',
                     'corner-race', 'word-race', 'bluff-dice',
                     'land-grab', 'party-line', 'bomb-count',
-                    'unique-pick', 'card-chain'
+                    'unique-pick', 'card-chain', 'chess',
+                    'yacht-dice', 'crazy-eights', 'hearts'
                 )),
     status      TEXT        NOT NULL DEFAULT 'waiting'
                 CHECK (status IN ('lobby', 'waiting', 'playing', 'finished')),

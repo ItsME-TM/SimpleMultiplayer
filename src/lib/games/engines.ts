@@ -34,6 +34,10 @@ import { partyLineEngine } from "./partyLine";
 import { bombCountEngine } from "./bombCount";
 import { uniquePickEngine } from "./uniquePick";
 import { cardChainEngine } from "./cardChain";
+import { chessEngine } from "./chess";
+import { crazyEightsEngine } from "./crazyEights";
+import { heartsEngine } from "./hearts";
+import { yachtDiceEngine } from "./yachtDice";
 import type { BaseGameState, GameEngine, GameType } from "./types";
 
 // The registry is loosely typed on purpose: the room service only needs the shared BaseGameState fields.
@@ -73,6 +77,10 @@ const GAME_ENGINES: Record<GameType, GameEngine<BaseGameState, unknown>> = {
   "bomb-count": bombCountEngine as unknown as GameEngine<BaseGameState, unknown>,
   "unique-pick": uniquePickEngine as unknown as GameEngine<BaseGameState, unknown>,
   "card-chain": cardChainEngine as unknown as GameEngine<BaseGameState, unknown>,
+  "chess": chessEngine as unknown as GameEngine<BaseGameState, unknown>,
+  "yacht-dice": yachtDiceEngine as unknown as GameEngine<BaseGameState, unknown>,
+  "crazy-eights": crazyEightsEngine as unknown as GameEngine<BaseGameState, unknown>,
+  "hearts": heartsEngine as unknown as GameEngine<BaseGameState, unknown>,
 };
 
 export function getGameEngine(gameType: GameType): GameEngine<BaseGameState, unknown> {

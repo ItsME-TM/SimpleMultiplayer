@@ -16,6 +16,8 @@ interface PlayersBarProps {
   hostId: string | undefined;
   /** Latest emote per seat (index into `players`). */
   emotes?: SeatEmotes;
+  /** Games won per seat in this match (across rematches), or null before the first game ends. */
+  seriesWins?: number[] | null;
 }
 
 function gridClass(seatCount: number): string {
@@ -35,7 +37,7 @@ function seatLabel(player: RoomPlayer | undefined, seat: Seat, seatCount: number
   return seatCount === 2 ? "Guest" : `Player ${seat + 1}`;
 }
 
-export function PlayersBar({ players, seatCount, mySeat, activeSeat, hostId, emotes = {} }: PlayersBarProps) {
+export function PlayersBar({ players, seatCount, mySeat, activeSeat, hostId, emotes = {}, seriesWins = null }: PlayersBarProps) {
   const seats = Array.from({ length: Math.max(seatCount, players.length) }, (_, seat) => seat);
   const isCompact = seats.length > 2;
 
@@ -61,7 +63,7 @@ export function PlayersBar({ players, seatCount, mySeat, activeSeat, hostId, emo
                 <AvatarBadge avatarId={player.avatar} size="sm" />
               </span>
             )}
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className={`truncate text-[11px] font-semibold uppercase sm:text-xs ${SEAT_TEXT_CLASS[seat]}`}>
                 {seatLabel(player, seat, seats.length, hostId)}
                 {seat === mySeat && " · You"}
@@ -70,6 +72,16 @@ export function PlayersBar({ players, seatCount, mySeat, activeSeat, hostId, emo
                 {player ? player.name : <span className="text-muted">Empty seat</span>}
               </div>
             </div>
+
+            {seriesWins && player && (
+              <span
+                key={seriesWins[seat]}
+                title="Games won in this match"
+                className="animate-pop-in shrink-0 rounded-lg bg-page/60 px-1.5 py-0.5 text-sm font-bold tabular-nums sm:text-base"
+              >
+                🏆{seriesWins[seat] ?? 0}
+              </span>
+            )}
 
             {emote && shown && (
               <div
