@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { GameBoard } from "@/components/games/GameBoard";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
+import { useOptimisticMoves } from "@/hooks/useOptimisticMoves";
 import { usePlayer } from "@/hooks/usePlayer";
 import { usePrivateView } from "@/hooks/usePrivateView";
 import { useRoom } from "@/hooks/useRoom";
@@ -90,6 +91,18 @@ export function RoomView({ code }: { code: string }) {
   const emotes = useRoomEmotes(room?.id);
   const { session, account } = useAuth();
   const coinsEarned = useCoinsEarned(room?.status, Boolean(session), account?.coins);
+  const optimistic = useOptimisticMoves({
+    room,
+    mySeat: room ? findMySeat(room, player?.id) : null,
+    sendMove: (move) => {
+      if (!player) {
+        return Promise.reject(new Error("Join the room to play."));
+      }
+      return sendMove(code, player, move);
+    },
+    applyRoomUpdate,
+    onError: setActionError,
+  });
 
   async function runAction(action: () => Promise<Room>) {
     setIsSending(true);
@@ -122,6 +135,14 @@ export function RoomView({ code }: { code: string }) {
     );
   }
 
+  function playMove(move: unknown) {
+    setActionError(null);
+    // Predictable games show the move at once and save it in the background.
+    if (!optimistic.submitMove(move)) {
+      withPlayer((credentials) => sendMove(code, credentials, move));
+    }
+  }
+
   if (isLoading || !room || !isLoaded) {
     return (
       <CenteredMessage>
@@ -130,7 +151,9 @@ export function RoomView({ code }: { code: string }) {
     );
   }
 
-  const gameRoom = room as Room<BaseGameState>;
+  // The board and status show this player's own moves before the server confirms them.
+  const shownRoom = optimistic.room ?? room;
+  const gameRoom = shownRoom as Room<BaseGameState>;
   const gameInfo = getGameInfo(room.game_type);
   const mySeat = findMySeat(room, player?.id);
   const isSpectator = mySeat === null;
@@ -196,11 +219,11 @@ export function RoomView({ code }: { code: string }) {
           )}
 
           <GameBoard
-            room={room}
+            room={shownRoom}
             mySeat={mySeat}
-            isSending={isSending}
+            isSending={optimistic.canPredict ? false : isSending}
             privateView={privateView}
-            onMove={(move) => withPlayer((credentials) => sendMove(code, credentials, move))}
+            onMove={playMove}
           />
 
           {coinsEarned !== null && (
