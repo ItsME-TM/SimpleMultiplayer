@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { getGameInfo, maxPlayersOf, minPlayersOf } from "@/lib/games/catalog";
 import { getGameEngine } from "@/lib/games/engines";
-import { ongoingResult } from "@/lib/games/shared";
+import { ongoingResult, seriesWithResult } from "@/lib/games/shared";
 import type { BaseGameState, GameType, Seat } from "@/lib/games/types";
 import {
   MAX_ROOM_MEMBERS,
@@ -506,10 +506,12 @@ export async function makeMove(code: string, player: PlayerCredentials, move: un
       throw new RoomError(outcome.error, 400);
     }
 
+    // The match score lives beside the game, so engines never need to carry it.
+    const state = room.state.series ? { ...outcome.state, series: room.state.series } : outcome.state;
     return {
       ...unchanged(loaded),
-      status: statusFromState(outcome.state),
-      state: outcome.state,
+      status: statusFromState(state),
+      state,
       secret: outcome.secret,
       awards: coinAwardsFor(loaded, outcome.state),
     };
@@ -530,8 +532,9 @@ export async function startRematch(code: string, player: PlayerCredentials): Pro
     const playerCount = room.players.length;
     const nextStartingSeat = (room.state.startingSeat + 1) % playerCount;
     const { state, secret } = newGame(requireGameType(room), nextStartingSeat, playerCount);
+    const series = seriesWithResult(room.state.series, room.state.result, playerCount);
 
-    return { ...unchanged(loaded), status: "playing", state, secret };
+    return { ...unchanged(loaded), status: "playing", state: { ...state, series }, secret };
   });
 }
 

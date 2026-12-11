@@ -1,4 +1,4 @@
-import type { GameResult, Seat } from "./types";
+import type { BaseGameState, GameResult, Seat, SeriesTally } from "./types";
 
 /** Seats in a two-player game. Party games read their own count from the room. */
 export const PLAYER_COUNT = 2;
@@ -69,4 +69,24 @@ export function resultFromScores(scores: readonly number[]): GameResult {
   const best = Math.max(...scores);
   const leaders = scores.flatMap((score, seat) => (score === best ? [seat] : []));
   return leaders.length === 1 ? winResult(leaders[0]) : drawResult();
+}
+
+/** The series tally including a finished game's own result. */
+export function seriesWithResult(series: SeriesTally | undefined, result: GameResult, playerCount: number): SeriesTally {
+  const wins = Array.from({ length: playerCount }, (_, seat) => series?.wins[seat] ?? 0);
+  if (result.status === "win" && result.winnerSeat !== null) {
+    wins[result.winnerSeat] += 1;
+    return { wins, draws: series?.draws ?? 0 };
+  }
+  return { wins, draws: (series?.draws ?? 0) + (result.status === "draw" ? 1 : 0) };
+}
+
+/** Score of the match so far as shown to players: earlier games plus this one once it has ended. */
+export function shownSeries(state: BaseGameState, playerCount: number): SeriesTally | null {
+  const tally = state.result.status === "ongoing" ? state.series : seriesWithResult(state.series, state.result, playerCount);
+  if (!tally) {
+    return null;
+  }
+  const games = tally.wins.reduce((sum, wins) => sum + wins, 0) + tally.draws;
+  return games > 0 ? tally : null;
 }

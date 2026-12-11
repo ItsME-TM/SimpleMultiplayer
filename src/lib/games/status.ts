@@ -1,7 +1,9 @@
+import type { ChessEndReason } from "./chess";
 import type { HiddenFleetState } from "./hiddenFleet";
 import type { NumberDuelState } from "./numberDuel";
 import type { RockPaperScissorsState } from "./rockPaperScissors";
 import type { UniquePickState } from "./uniquePick";
+import { sheetTotal, type YachtSheet } from "./yachtDice";
 import type { BaseGameState, Seat } from "./types";
 import type { Room } from "@/lib/rooms/types";
 
@@ -21,17 +23,12 @@ function hasTurnSeat(state: BaseGameState): state is BaseGameState & { turnSeat:
 }
 
 function finishedMessage(room: Room<BaseGameState>, mySeat: Seat | null): StatusMessage {
+  // The game-over card below the board names the winner; this line just sets the tone.
   const { result } = room.state;
-  if (result.status === "draw" || result.winnerSeat === null) {
-    return { text: "It's a draw! 🤝", tone: "neutral" };
+  if (result.status === "draw" || result.winnerSeat === null || mySeat === null) {
+    return { text: "Game over", tone: "neutral" };
   }
-  if (mySeat === null) {
-    return { text: `${playerName(room, result.winnerSeat)} wins! 🏆`, tone: "neutral" };
-  }
-  if (result.winnerSeat === mySeat) {
-    return { text: "You win! 🎉", tone: "good" };
-  }
-  return { text: `${playerName(room, result.winnerSeat)} wins this time.`, tone: "bad" };
+  return result.winnerSeat === mySeat ? { text: "Game over 🎉", tone: "good" } : { text: "Game over", tone: "bad" };
 }
 
 /** Games where both players secretly choose each round (Rock Paper Scissors, Tug of War, Prize Bid). */
@@ -115,4 +112,44 @@ export function getStatusMessage(room: Room<BaseGameState>, mySeat: Seat | null)
     return { text: "Your turn!", tone: "good" };
   }
   return { text: `${playerName(room, turnSeat)}'s turn…`, tone: "waiting" };
+}
+
+const CHESS_ENDINGS: Record<ChessEndReason, string> = {
+  checkmate: "Checkmate.",
+  stalemate: "Stalemate: no legal move, but not in check.",
+  "fifty-moves": "50 moves with no capture or pawn move.",
+  repetition: "The same position came up three times.",
+  material: "Not enough pieces left to checkmate.",
+};
+
+function namesWithScores(room: Room, mySeat: Seat | null, scores: number[]): string {
+  return scores.map((score, seat) => `${seat === mySeat ? "You" : playerName(room, seat)} ${score}`).join(" · ");
+}
+
+/** One line on how a finished game ended (final scores, checkmate…), or null when the board already says it. */
+export function describeEnding(room: Room<BaseGameState>, mySeat: Seat | null = null): string | null {
+  if (room.status !== "finished") {
+    return null;
+  }
+  const state = room.state as BaseGameState & Record<string, unknown>;
+  switch (room.game_type) {
+    case "chess": {
+      const reason = state.endReason as ChessEndReason | null;
+      return reason ? CHESS_ENDINGS[reason] : null;
+    }
+    case "crazy-eights":
+      return state.endReason === "blocked"
+        ? "Nobody could play and the deck ran out, so the fewest cards won."
+        : "Last card played!";
+    case "yacht-dice":
+      return `Final totals: ${namesWithScores(room, mySeat, (state.sheets as YachtSheet[]).map(sheetTotal))}`;
+    case "hearts":
+      return `Final scores (lowest wins): ${namesWithScores(room, mySeat, state.scores as number[])}`;
+    default:
+      break;
+  }
+  if (Array.isArray(state.scores) && state.scores.every((score) => typeof score === "number")) {
+    return `Final score: ${namesWithScores(room, mySeat, state.scores as number[])}`;
+  }
+  return null;
 }
