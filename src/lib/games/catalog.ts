@@ -22,6 +22,9 @@ export interface GameInfo {
   icon: string;
   /** True when each player has their own secret view (e.g. their hidden ships) to load. */
   hasPrivateView?: boolean;
+  /** Fewest and most seats. Both default to 2 (a two-player game). */
+  minPlayers?: number;
+  maxPlayers?: number;
 }
 
 /** Display info for every game, in the order shown on the home page. */
@@ -167,6 +170,7 @@ export const GAME_CATALOG: GameInfo[] = [
     name: "Pig",
     tagline: "Roll or bank. A 1 wipes your turn. First to 50.",
     icon: "🐷🎲",
+    maxPlayers: 4,
   },
   {
     type: "snakes-and-ladders",
@@ -174,6 +178,7 @@ export const GAME_CATALOG: GameInfo[] = [
     name: "Snakes & Ladders",
     tagline: "Climb ladders, dodge snakes, race to 100.",
     icon: "🐍🪜",
+    maxPlayers: 4,
   },
   {
     type: "twenty-one",
@@ -239,7 +244,72 @@ export const GAME_CATALOG: GameInfo[] = [
     icon: "🎲🤥",
     hasPrivateView: true,
   },
+  {
+    type: "land-grab",
+    category: "strategy",
+    name: "Land Grab",
+    tagline: "Grow your land one square at a time. Box others in. Biggest land wins.",
+    icon: "🗺️🚩",
+    minPlayers: 2,
+    maxPlayers: 4,
+  },
+  {
+    type: "party-line",
+    category: "classic",
+    name: "Party Line",
+    tagline: "Three or four players, one board. First to line up four wins.",
+    icon: "🟥🟦🟩",
+    minPlayers: 3,
+    maxPlayers: 4,
+  },
+  {
+    type: "bomb-count",
+    category: "strategy",
+    name: "Bomb Count",
+    tagline: "Add 1, 2 or 3 to the count. Whoever hits 21 is blown out. Last one standing wins.",
+    icon: "💣🔢",
+    minPlayers: 3,
+    maxPlayers: 6,
+  },
+  {
+    type: "unique-pick",
+    category: "mind",
+    name: "Unique Pick",
+    tagline: "Everyone secretly picks 1-10. The lowest number nobody else picked scores.",
+    icon: "🤔☝️",
+    minPlayers: 3,
+    maxPlayers: 6,
+  },
+  {
+    type: "card-chain",
+    category: "luck",
+    name: "Card Chain",
+    tagline: "Build the rows out from the 7s. Can't play? Pass. Empty your hand first.",
+    icon: "🃏🔗",
+    hasPrivateView: true,
+    minPlayers: 3,
+    maxPlayers: 6,
+  },
 ];
+
+export function minPlayersOf(game: GameInfo): number {
+  return game.minPlayers ?? 2;
+}
+
+export function maxPlayersOf(game: GameInfo): number {
+  return game.maxPlayers ?? 2;
+}
+
+export function supportsPlayerCount(game: GameInfo, count: number): boolean {
+  return count >= minPlayersOf(game) && count <= maxPlayersOf(game);
+}
+
+/** "2 players", "3-6 players" */
+export function playerCountLabel(game: GameInfo): string {
+  const min = minPlayersOf(game);
+  const max = maxPlayersOf(game);
+  return min === max ? `${min} players` : `${min}-${max} players`;
+}
 
 export function isGameType(value: unknown): value is GameType {
   return GAME_CATALOG.some((game) => game.type === value);

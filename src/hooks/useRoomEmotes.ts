@@ -14,15 +14,17 @@ export interface ShownEmote {
   key: number;
 }
 
+/** Latest emote per position (member index as sent; RoomView maps it to game seats). */
 export type SeatEmotes = Partial<Record<Seat, ShownEmote>>;
 
 interface EmoteRow {
   id: number;
+  /** The sender's position among the room's members. */
   seat: Seat;
   emote_id: string;
 }
 
-/** Live emotes for a room: the latest one from each seat, shown for a few seconds. */
+/** Live emotes for a room: the latest one from each member, shown for a few seconds. */
 export function useRoomEmotes(roomId: string | undefined) {
   const [emotes, setEmotes] = useState<SeatEmotes>({});
 

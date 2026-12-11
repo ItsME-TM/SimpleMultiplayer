@@ -1,5 +1,5 @@
 import { rollDie } from "./random";
-import { moveFailed, ongoingResult, otherSeat, readStringField, winResult } from "./shared";
+import { moveFailed, nextSeat, ongoingResult, readStringField, winResult } from "./shared";
 import type { BaseGameState, GameEngine, Seat } from "./types";
 
 export const PIG_TARGET = 50;
@@ -15,7 +15,8 @@ export interface PigLastAction {
 }
 
 export interface PigState extends BaseGameState {
-  scores: [number, number];
+  /** Banked points per seat (2 to 4 players). */
+  scores: number[];
   turnTotal: number;
   turnSeat: Seat;
   lastAction: PigLastAction | null;
@@ -29,10 +30,10 @@ export interface PigMove {
 type EmptySecret = Record<string, never>;
 
 export const pigEngine: GameEngine<PigState, EmptySecret> = {
-  createInitialState(startingSeat) {
+  createInitialState(startingSeat, playerCount = 2) {
     return {
       state: {
-        scores: [0, 0],
+        scores: Array.from({ length: playerCount }, () => 0),
         turnTotal: 0,
         turnSeat: startingSeat,
         startingSeat,
@@ -62,7 +63,7 @@ export const pigEngine: GameEngine<PigState, EmptySecret> = {
           state: {
             ...state,
             turnTotal: 0,
-            turnSeat: otherSeat(seat),
+            turnSeat: nextSeat(seat, state.scores.length),
             lastAction: { seat, kind: "roll", roll, points: state.turnTotal },
           },
         };
@@ -71,7 +72,7 @@ export const pigEngine: GameEngine<PigState, EmptySecret> = {
       const lastAction: PigLastAction = { seat, kind: "roll", roll, points: 0 };
       // Reaching the target ends the game at once, no need to hold.
       if (state.scores[seat] + turnTotal >= state.target) {
-        const scores: [number, number] = [...state.scores];
+        const scores = [...state.scores];
         scores[seat] += turnTotal;
         return { ok: true, secret, state: { ...state, scores, turnTotal: 0, lastAction, result: winResult(seat) } };
       }
@@ -82,7 +83,7 @@ export const pigEngine: GameEngine<PigState, EmptySecret> = {
       if (state.turnTotal === 0) {
         return moveFailed("Roll at least once before you hold.");
       }
-      const scores: [number, number] = [...state.scores];
+      const scores = [...state.scores];
       scores[seat] += state.turnTotal;
       return {
         ok: true,
@@ -91,7 +92,7 @@ export const pigEngine: GameEngine<PigState, EmptySecret> = {
           ...state,
           scores,
           turnTotal: 0,
-          turnSeat: otherSeat(seat),
+          turnSeat: nextSeat(seat, state.scores.length),
           lastAction: { seat, kind: "hold", roll: null, points: state.turnTotal },
         },
       };

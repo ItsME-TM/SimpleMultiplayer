@@ -9,10 +9,11 @@ interface JoinPanelProps {
   hostName: string;
   savedName: string;
   isSending: boolean;
+  buttonLabel?: string;
   onJoin: (name: string) => void;
 }
 
-export function JoinPanel({ hostName, savedName, isSending, onJoin }: JoinPanelProps) {
+export function JoinPanel({ hostName, savedName, isSending, buttonLabel = "Join game", onJoin }: JoinPanelProps) {
   const [name, setName] = useState(savedName);
   const hasName = name.trim().length > 0;
 
@@ -34,7 +35,7 @@ export function JoinPanel({ hostName, savedName, isSending, onJoin }: JoinPanelP
         onChange={(event) => setName(event.target.value)}
       />
       <Button type="submit" disabled={!hasName || isSending}>
-        {isSending ? "Joining…" : "Join game"}
+        {isSending ? "Joining…" : buttonLabel}
       </Button>
     </form>
   );

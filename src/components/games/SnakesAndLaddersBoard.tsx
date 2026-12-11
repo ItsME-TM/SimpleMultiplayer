@@ -9,13 +9,11 @@ import {
   type SnakesAndLaddersState,
 } from "@/lib/games/snakesAndLadders";
 import { SEAT_BACKGROUND_CLASS, SEAT_TEXT_CLASS } from "@/lib/games/seatStyles";
-import type { Seat } from "@/lib/games/types";
 import { isMyTurn, seatName } from "./boardHelpers";
 import type { GameBoardProps } from "./gameBoardProps";
 
 const SIDE = 10;
 const DIE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
-const SEATS: Seat[] = [0, 1];
 
 /** Squares in display order: 100 at the top-left, snaking back and forth down to 1. */
 const DISPLAY_SQUARES: number[] = Array.from({ length: SIDE }, (_, rowFromTop) => {
@@ -26,6 +24,7 @@ const DISPLAY_SQUARES: number[] = Array.from({ length: SIDE }, (_, rowFromTop) =
 
 export function SnakesAndLaddersBoard({ room, mySeat, isSending, onMove }: GameBoardProps<SnakesAndLaddersState>) {
   const { positions, lastRoll } = room.state;
+  const seats = positions.map((_, seat) => seat);
   const myTurn = isMyTurn(room, mySeat) && !isSending;
   const roll: SnakesAndLaddersMove = { action: "roll" };
 
@@ -44,8 +43,8 @@ export function SnakesAndLaddersBoard({ room, mySeat, isSending, onMove }: GameB
 
   return (
     <div className="flex flex-col items-center gap-3">
-      <div className="flex gap-6 text-sm">
-        {SEATS.map((seat) => (
+      <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm">
+        {seats.map((seat) => (
           <span key={seat} className={SEAT_TEXT_CLASS[seat]}>
             {seatName(room, mySeat, seat)}: {positions[seat] === 0 ? "start" : positions[seat]}
           </span>
@@ -69,7 +68,7 @@ export function SnakesAndLaddersBoard({ room, mySeat, isSending, onMove }: GameB
               {ladderTo && <span>🪜{ladderTo}</span>}
               {snakeTo && <span>🐍{snakeTo}</span>}
               <span className="absolute bottom-0.5 flex gap-0.5">
-                {SEATS.filter((seat) => positions[seat] === square).map((seat) => (
+                {seats.filter((seat) => positions[seat] === square).map((seat) => (
                   <span
                     // Keyed by square so the token pops in where it lands.
                     key={`${seat}-${square}`}

@@ -28,8 +28,18 @@ function roomPath(code: string, action: string): string {
   return `/api/rooms/${encodeURIComponent(code)}/${action}`;
 }
 
-export function createRoom(gameType: GameType, player: PlayerCredentials): Promise<Room> {
+/** `gameType` null opens a lobby room where friends pick games together. */
+export function createRoom(gameType: GameType | null, player: PlayerCredentials): Promise<Room> {
   return postRoomAction("/api/rooms", { gameType, player }, true);
+}
+
+/** Starts a game in the room. `playerIds` picks who plays; omit it to seat everyone. */
+export function startGame(code: string, player: PlayerCredentials, gameType: GameType, playerIds?: string[]): Promise<Room> {
+  return postRoomAction(roomPath(code, "start"), { player, gameType, playerIds });
+}
+
+export function returnToLobby(code: string, player: PlayerCredentials): Promise<Room> {
+  return postRoomAction(roomPath(code, "lobby"), { player });
 }
 
 export function joinRoom(code: string, player: PlayerCredentials): Promise<Room> {

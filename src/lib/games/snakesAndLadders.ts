@@ -1,5 +1,5 @@
 import { rollDie } from "./random";
-import { moveFailed, ongoingResult, otherSeat, readStringField, winResult } from "./shared";
+import { moveFailed, nextSeat, ongoingResult, readStringField, winResult } from "./shared";
 import type { BaseGameState, GameEngine, Seat } from "./types";
 
 export const SNAKES_FINAL_SQUARE = 100;
@@ -19,7 +19,8 @@ export interface SnakesLastRoll {
 
 /** Positions start at 0 (off the board) and the first to land exactly on 100 wins. */
 export interface SnakesAndLaddersState extends BaseGameState {
-  positions: [number, number];
+  /** Square per seat (2 to 4 players). */
+  positions: number[];
   turnSeat: Seat;
   lastRoll: SnakesLastRoll | null;
 }
@@ -41,9 +42,14 @@ export function moveToken(position: number, roll: number): { landed: number; fin
 }
 
 export const snakesAndLaddersEngine: GameEngine<SnakesAndLaddersState, EmptySecret> = {
-  createInitialState(startingSeat) {
+  createInitialState(startingSeat, playerCount = 2) {
     return {
-      state: { positions: [0, 0], turnSeat: startingSeat, startingSeat, lastRoll: null, result: ongoingResult() },
+      state: {
+        positions: Array.from({ length: playerCount }, () => 0),         turnSeat: startingSeat,
+        startingSeat,
+        lastRoll: null,
+        result: ongoingResult(),
+      },
       secret: {},
     };
   },
@@ -60,9 +66,9 @@ export const snakesAndLaddersEngine: GameEngine<SnakesAndLaddersState, EmptySecr
     }
     const roll = rollDie();
     const { landed, final } = moveToken(state.positions[seat], roll);
-    const positions: [number, number] = [...state.positions];
+    const positions = [...state.positions];
     positions[seat] = final;
-    const next = { ...state, positions, lastRoll: { seat, roll, landed, final }, turnSeat: otherSeat(seat) };
+    const next = { ...state, positions, lastRoll: { seat, roll, landed, final }, turnSeat: nextSeat(seat, positions.length) };
     if (final === SNAKES_FINAL_SQUARE) {
       return { ok: true, secret, state: { ...next, turnSeat: seat, result: winResult(seat) } };
     }

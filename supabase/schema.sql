@@ -7,6 +7,7 @@
 
 DROP FUNCTION IF EXISTS public.save_room_update(UUID, INTEGER, TEXT, JSONB, JSONB, JSONB, JSONB);
 DROP FUNCTION IF EXISTS public.save_room_update(UUID, INTEGER, TEXT, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB);
+DROP FUNCTION IF EXISTS public.save_room_state(UUID, INTEGER, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB);
 DROP TABLE IF EXISTS public.room_emotes;
 DROP TABLE IF EXISTS public.room_private;
 DROP TABLE IF EXISTS public.rooms;
@@ -152,7 +153,8 @@ GRANT EXECUTE ON FUNCTION public.buy_item(UUID, TEXT, INTEGER) TO service_role;
 CREATE TABLE public.rooms (
     id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     code        TEXT        NOT NULL UNIQUE,
-    game_type   TEXT        NOT NULL
+    -- NULL only in a fresh lobby where no game was picked yet.
+    game_type   TEXT
                 CHECK (game_type IN (
                     'tic-tac-toe', 'connect-four', 'rock-paper-scissors',
                     'dots-and-boxes', 'five-in-a-row', 'last-stick',
@@ -163,10 +165,14 @@ CREATE TABLE public.rooms (
                     'chomp', 'pig', 'snakes-and-ladders',
                     'twenty-one', 'gem-hunt', 'tug-of-war',
                     'prize-bid', 'color-flood', 'sum-to-fifteen',
-                    'corner-race', 'word-race', 'bluff-dice'
+                    'corner-race', 'word-race', 'bluff-dice',
+                    'land-grab', 'party-line', 'bomb-count',
+                    'unique-pick', 'card-chain'
                 )),
     status      TEXT        NOT NULL DEFAULT 'waiting'
-                CHECK (status IN ('waiting', 'playing', 'finished')),
+                CHECK (status IN ('lobby', 'waiting', 'playing', 'finished')),
+    -- members: everyone in the room (up to 8). players: seats of the current game, in order.
+    members     JSONB       NOT NULL DEFAULT '[]'::JSONB,
     players     JSONB       NOT NULL DEFAULT '[]'::JSONB,
     state       JSONB       NOT NULL DEFAULT '{}'::JSONB,
     version     INTEGER     NOT NULL DEFAULT 0,
@@ -213,7 +219,8 @@ CREATE POLICY "Anyone can read rooms"
 CREATE TABLE public.room_emotes (
     id          BIGSERIAL   PRIMARY KEY,
     room_id     UUID        NOT NULL REFERENCES public.rooms (id) ON DELETE CASCADE,
-    seat        SMALLINT    NOT NULL CHECK (seat IN (0, 1)),
+    -- The sender's position among the room's members.
+    seat        SMALLINT    NOT NULL CHECK (seat BETWEEN 0 AND 7),
     emote_id    TEXT        NOT NULL,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -245,21 +252,23 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.rooms, public.room_private, publi
 GRANT USAGE, SELECT ON SEQUENCE public.room_emotes_id_seq, public.coin_events_id_seq TO service_role;
 
 -- ---------------------------------------------------------------------
--- save_room_update
+-- save_room_state
 -- Purpose : Save a room's public and private data in ONE transaction,
 --           only if nobody else saved it first (optimistic locking).
 -- Params  : p_room_id, p_expected_version (version the caller read),
---           p_status, p_players, p_state  -> new public values
+--           p_status, p_game_type, p_members, p_players, p_state -> new public values
 --           p_player_tokens, p_player_users, p_secret -> new private values
 --           p_awards -> coins to give (see award_game_coins), saved in the
 --                       same transaction so a finished game pays out once.
 -- Output  : the updated rooms row, or no rows when the version changed
 --           (the caller then reloads and retries).
 -- ---------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.save_room_update(
+CREATE OR REPLACE FUNCTION public.save_room_state(
     p_room_id          UUID,
     p_expected_version INTEGER,
     p_status           TEXT,
+    p_game_type        TEXT,
+    p_members          JSONB,
     p_players          JSONB,
     p_state            JSONB,
     p_player_tokens    JSONB,
@@ -277,6 +286,8 @@ BEGIN
     UPDATE public.rooms
     SET
         status     = p_status,
+        game_type  = p_game_type,
+        members    = p_members,
         players    = p_players,
         state      = p_state,
         version    = version + 1,
@@ -305,9 +316,9 @@ END;
 $$;
 
 -- Only the server (secret key = service_role) may call it.
-REVOKE EXECUTE ON FUNCTION public.save_room_update(UUID, INTEGER, TEXT, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB)
+REVOKE EXECUTE ON FUNCTION public.save_room_state(UUID, INTEGER, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB)
     FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.save_room_update(UUID, INTEGER, TEXT, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB)
+GRANT EXECUTE ON FUNCTION public.save_room_state(UUID, INTEGER, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB)
     TO service_role;
 
 -- ---------------------------------------------------------------------

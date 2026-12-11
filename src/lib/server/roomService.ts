@@ -1,10 +1,12 @@
 import "server-only";
 import { after } from "next/server";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { getGameInfo, maxPlayersOf, minPlayersOf } from "@/lib/games/catalog";
 import { getGameEngine } from "@/lib/games/engines";
-import { otherSeat, PLAYER_COUNT } from "@/lib/games/shared";
+import { ongoingResult } from "@/lib/games/shared";
 import type { BaseGameState, GameType, Seat } from "@/lib/games/types";
 import {
+  MAX_ROOM_MEMBERS,
   normalizeRoomCode,
   PLAYER_NAME_MAX_LENGTH,
   ROOM_CODE_LENGTH,
@@ -13,6 +15,7 @@ import {
   type Room,
   type RoomPlayer,
   type RoomStatus,
+  roomMembers,
 } from "@/lib/rooms/types";
 import { COINS_FOR_DRAW, COINS_FOR_WIN, getStoreItem } from "@/lib/store/catalog";
 import { getAvatarForUser, userOwnsItem } from "./accountService";
@@ -52,6 +55,8 @@ interface LoadedRoom {
 /** The full set of values a room update writes (public + private). */
 interface RoomUpdate {
   status: RoomStatus;
+  gameType: GameType | null;
+  members: RoomPlayer[];
   players: RoomPlayer[];
   state: BaseGameState;
   playerTokens: Record<string, string>;
@@ -110,19 +115,44 @@ function generateRoomCode(): string {
   return code;
 }
 
-/** Finds the player's seat and checks their token. Throws if they are not in the room. */
-function requireSeat(loaded: LoadedRoom, player: PlayerCredentials): Seat {
-  const seatIndex = loaded.room.players.findIndex((roomPlayer) => roomPlayer.id === player.id);
-  if (seatIndex === -1) {
-    throw new RoomError("You are not a player in this room.", 403);
-  }
-
+function verifyToken(loaded: LoadedRoom, player: PlayerCredentials): void {
   const storedHash = loaded.privateData.player_tokens[player.id];
   if (!storedHash || !tokenMatchesHash(player.token, storedHash)) {
     throw new RoomError("Player verification failed.", 403);
   }
+}
 
-  return seatIndex as Seat;
+/** Index of the player among the room's members, after checking their token. Throws if not in the room. */
+function requireMember(loaded: LoadedRoom, player: PlayerCredentials): number {
+  const memberIndex = roomMembers(loaded.room).findIndex((member) => member.id === player.id);
+  if (memberIndex === -1) {
+    throw new RoomError("You are not in this room.", 403);
+  }
+  verifyToken(loaded, player);
+  return memberIndex;
+}
+
+/** The player's seat in the current game, or null when they are only watching. Checks their token. */
+function seatOf(loaded: LoadedRoom, player: PlayerCredentials): Seat | null {
+  requireMember(loaded, player);
+  const seatIndex = loaded.room.players.findIndex((roomPlayer) => roomPlayer.id === player.id);
+  return seatIndex === -1 ? null : seatIndex;
+}
+
+/** Finds the player's seat and checks their token. Throws if they are not playing this game. */
+function requireSeat(loaded: LoadedRoom, player: PlayerCredentials): Seat {
+  const seat = seatOf(loaded, player);
+  if (seat === null) {
+    throw new RoomError("You are watching this game, not playing in it.", 403);
+  }
+  return seat;
+}
+
+function requireGameType(room: Room): GameType {
+  if (!room.game_type) {
+    throw new RoomError("Pick a game first.", 409);
+  }
+  return room.game_type;
 }
 
 // ---------------------------------------------------------------------------
@@ -160,10 +190,12 @@ async function loadRoom(rawCode: string): Promise<LoadedRoom> {
 /** Returns the saved room, or null if someone else saved first (version changed). */
 async function trySaveRoom(room: Room<BaseGameState>, update: RoomUpdate): Promise<Room<BaseGameState> | null> {
   const supabase = getSupabaseAdmin();
-  const { data, error } = await supabase.rpc("save_room_update", {
+  const { data, error } = await supabase.rpc("save_room_state", {
     p_room_id: room.id,
     p_expected_version: room.version,
     p_status: update.status,
+    p_game_type: update.gameType,
+    p_members: update.members,
     p_players: update.players,
     p_state: update.state,
     p_player_tokens: update.playerTokens,
@@ -224,9 +256,29 @@ function playerUsersOf(privateData: RoomPrivateData): Record<string, string> {
   return privateData.player_users ?? {};
 }
 
+/** Values that stay the same unless an update changes them. */
+function unchanged(loaded: LoadedRoom): RoomUpdate {
+  const { room, privateData } = loaded;
+  return {
+    status: room.status,
+    gameType: room.game_type,
+    members: roomMembers(room),
+    players: room.players,
+    state: room.state,
+    playerTokens: privateData.player_tokens,
+    playerUsers: playerUsersOf(privateData),
+    secret: privateData.secret,
+  };
+}
+
+/** State saved while a lobby has no game running. Never shown as a board. */
+function lobbyState(): BaseGameState {
+  return { result: ongoingResult(), startingSeat: 0 };
+}
+
 /**
- * Coins for the move that just ended a game: a win pays the winner, a draw pays both.
- * Only signed-in players earn, and never when both seats are the same account.
+ * Coins for the move that just ended a game: a win pays the winner, a draw pays every seat.
+ * Only signed-in players earn, and never when one account sits in two seats.
  */
 function coinAwardsFor(loaded: LoadedRoom, nextState: BaseGameState): CoinAward[] {
   const { room } = loaded;
@@ -236,7 +288,8 @@ function coinAwardsFor(loaded: LoadedRoom, nextState: BaseGameState): CoinAward[
 
   const playerUsers = playerUsersOf(loaded.privateData);
   const seatUsers = room.players.map((roomPlayer) => playerUsers[roomPlayer.id] ?? null);
-  if (seatUsers.length < PLAYER_COUNT || (seatUsers[0] !== null && seatUsers[0] === seatUsers[1])) {
+  const signedInUsers = seatUsers.filter((userId): userId is string => userId !== null);
+  if (seatUsers.length < 2 || new Set(signedInUsers).size !== signedInUsers.length) {
     return [];
   }
 
@@ -245,9 +298,12 @@ function coinAwardsFor(loaded: LoadedRoom, nextState: BaseGameState): CoinAward[
     return winnerUser ? [{ user_id: winnerUser, amount: COINS_FOR_WIN, reason: "win" }] : [];
   }
 
-  return seatUsers
-    .filter((userId): userId is string => userId !== null)
-    .map((userId) => ({ user_id: userId, amount: COINS_FOR_DRAW, reason: "draw" as const }));
+  return signedInUsers.map((userId) => ({ user_id: userId, amount: COINS_FOR_DRAW, reason: "draw" as const }));
+}
+
+/** A fresh game for these seats. */
+function newGame(gameType: GameType, startingSeat: Seat, playerCount: number) {
+  return getGameEngine(gameType).createInitialState(startingSeat, playerCount);
 }
 
 function withAvatar(player: PlayerCredentials, avatar: string | undefined): RoomPlayer {
@@ -258,8 +314,13 @@ function withAvatar(player: PlayerCredentials, avatar: string | undefined): Room
 // Public service API (used by the route handlers)
 // ---------------------------------------------------------------------------
 
+/**
+ * Creates a room. With a game, the room waits for that game's seats to fill (the classic
+ * "pick a game, send the link" flow). Without one, it opens as a lobby where friends gather
+ * first and then pick any game together.
+ */
 export async function createRoom(
-  gameType: GameType,
+  gameType: GameType | null,
   player: PlayerCredentials,
   userId: string | null,
 ): Promise<Room<BaseGameState>> {
@@ -267,9 +328,8 @@ export async function createRoom(
   after(deleteStaleRooms);
 
   const supabase = getSupabaseAdmin();
-  const hostSeat: Seat = 0;
-  const { state, secret } = getGameEngine(gameType).createInitialState(hostSeat);
-  const avatar = await getAvatarForUser(userId);
+  const setup = gameType ? newGame(gameType, 0, minPlayersOf(getGameInfo(gameType))) : { state: lobbyState(), secret: {} };
+  const host = withAvatar(player, await getAvatarForUser(userId));
 
   for (let attempt = 1; attempt <= MAX_CODE_ATTEMPTS; attempt++) {
     const { data: room, error } = await supabase
@@ -277,9 +337,10 @@ export async function createRoom(
       .insert({
         code: generateRoomCode(),
         game_type: gameType,
-        status: "waiting",
-        players: [withAvatar(player, avatar)],
-        state,
+        status: gameType ? "waiting" : "lobby",
+        members: [host],
+        players: gameType ? [host] : [],
+        state: setup.state,
       })
       .select(ROOM_COLUMNS)
       .single();
@@ -296,7 +357,7 @@ export async function createRoom(
       room_id: createdRoom.id,
       player_tokens: { [player.id]: hashToken(player.token) },
       player_users: userId ? { [player.id]: userId } : {},
-      secret,
+      secret: setup.secret,
     });
 
     if (privateError) {
@@ -310,6 +371,11 @@ export async function createRoom(
   throw new RoomError("Could not find a free room code. Please try again.", 503);
 }
 
+/**
+ * Joins the room. While a picked game is waiting for players, the newcomer also takes a seat,
+ * and the game starts by itself once every seat is filled. Otherwise they join the room and
+ * watch until the next game.
+ */
 export async function joinRoom(
   code: string,
   player: PlayerCredentials,
@@ -318,28 +384,105 @@ export async function joinRoom(
   const avatar = await getAvatarForUser(userId);
   return updateRoomWithRetry(code, (loaded) => {
     const { room, privateData } = loaded;
-    const alreadyInRoom = room.players.some((roomPlayer) => roomPlayer.id === player.id);
+    const members = roomMembers(room);
 
-    if (alreadyInRoom) {
-      requireSeat(loaded, player); // Re-joining (e.g. page refresh): just verify identity.
+    if (members.some((member) => member.id === player.id)) {
+      requireMember(loaded, player); // Re-joining (e.g. page refresh): just verify identity.
       return null;
     }
-    if (room.players.length >= PLAYER_COUNT) {
+    if (members.length >= MAX_ROOM_MEMBERS) {
       throw new RoomError("This room is full.", 409);
     }
 
-    const players = [...room.players, withAvatar(player, avatar)];
+    const newcomer = withAvatar(player, avatar);
     const playerUsers = playerUsersOf(privateData);
-    const roomIsFull = players.length === PLAYER_COUNT;
-
-    return {
-      status: roomIsFull ? "playing" : "waiting",
-      players,
-      state: room.state,
+    const update: RoomUpdate = {
+      ...unchanged(loaded),
+      members: [...members, newcomer],
       playerTokens: { ...privateData.player_tokens, [player.id]: hashToken(player.token) },
       playerUsers: userId ? { ...playerUsers, [player.id]: userId } : playerUsers,
-      secret: privateData.secret,
     };
+
+    const gameType = room.game_type;
+    if (room.status !== "waiting" || !gameType) {
+      return update;
+    }
+
+    const maxPlayers = maxPlayersOf(getGameInfo(gameType));
+    if (room.players.length >= maxPlayers) {
+      return update;
+    }
+
+    const players = [...room.players, newcomer];
+    if (players.length < maxPlayers) {
+      return { ...update, players };
+    }
+
+    // Every seat is taken: start the game.
+    const { state, secret } = newGame(gameType, 0, players.length);
+    return { ...update, players, status: "playing", state, secret };
+  });
+}
+
+/**
+ * Starts a game in the room. Any member may do this while no game is running (lobby, finished,
+ * or a game still waiting for players). `rawPlayerIds` picks who plays, in seat order; when it
+ * is missing, everyone already seated plays (for a waiting game) or every member does.
+ */
+export async function startGame(
+  code: string,
+  player: PlayerCredentials,
+  gameType: GameType,
+  rawPlayerIds: unknown,
+): Promise<Room<BaseGameState>> {
+  const info = getGameInfo(gameType);
+  return updateRoomWithRetry(code, (loaded) => {
+    const { room } = loaded;
+    requireMember(loaded, player);
+
+    if (room.status === "playing") {
+      throw new RoomError("A game is still going. End it first.", 409);
+    }
+
+    const members = roomMembers(room);
+    let players: RoomPlayer[];
+    if (Array.isArray(rawPlayerIds)) {
+      const chosen = new Set(rawPlayerIds.filter((id): id is string => typeof id === "string"));
+      players = members.filter((member) => chosen.has(member.id));
+      if (players.length !== rawPlayerIds.length) {
+        throw new RoomError("Some of those players are not in the room.", 400);
+      }
+    } else if (room.status === "waiting" && room.game_type === gameType) {
+      players = room.players;
+    } else {
+      players = members;
+    }
+
+    const min = minPlayersOf(info);
+    const max = maxPlayersOf(info);
+    if (players.length < min || players.length > max) {
+      throw new RoomError(`${info.name} needs ${min === max ? min : `${min} to ${max}`} players.`, 400);
+    }
+
+    const { state, secret } = newGame(gameType, randomInt(players.length), players.length);
+    return { ...unchanged(loaded), status: "playing", gameType, players, state, secret };
+  });
+}
+
+/** Ends the current game (or a finished one) and takes everyone back to the lobby to pick the next game. */
+export async function returnToLobby(code: string, player: PlayerCredentials): Promise<Room<BaseGameState>> {
+  return updateRoomWithRetry(code, (loaded) => {
+    const { room } = loaded;
+    const seat = seatOf(loaded, player);
+
+    if (room.status === "lobby") {
+      return null;
+    }
+    if (room.status === "playing" && seat === null) {
+      throw new RoomError("Only players in this game can end it.", 403);
+    }
+
+    return { ...unchanged(loaded), status: "lobby", players: [], state: lobbyState(), secret: {} };
   });
 }
 
@@ -348,24 +491,25 @@ export async function makeMove(code: string, player: PlayerCredentials, move: un
     const { room, privateData } = loaded;
     const seat = requireSeat(loaded, player);
 
+    if (room.status === "lobby") {
+      throw new RoomError("Pick a game first.", 409);
+    }
     if (room.status === "waiting") {
-      throw new RoomError("Waiting for another player to join.", 409);
+      throw new RoomError("Waiting for more players to join.", 409);
     }
     if (room.status === "finished") {
       throw new RoomError("The game is over. Start a rematch to play again.", 409);
     }
 
-    const outcome = getGameEngine(room.game_type).applyMove(room.state, privateData.secret, seat, move);
+    const outcome = getGameEngine(requireGameType(room)).applyMove(room.state, privateData.secret, seat, move);
     if (!outcome.ok) {
       throw new RoomError(outcome.error, 400);
     }
 
     return {
+      ...unchanged(loaded),
       status: statusFromState(outcome.state),
-      players: room.players,
       state: outcome.state,
-      playerTokens: privateData.player_tokens,
-      playerUsers: playerUsersOf(privateData),
       secret: outcome.secret,
       awards: coinAwardsFor(loaded, outcome.state),
     };
@@ -374,39 +518,38 @@ export async function makeMove(code: string, player: PlayerCredentials, move: un
 
 export async function startRematch(code: string, player: PlayerCredentials): Promise<Room<BaseGameState>> {
   return updateRoomWithRetry(code, (loaded) => {
-    const { room, privateData } = loaded;
+    const { room } = loaded;
     requireSeat(loaded, player);
 
     if (room.status !== "finished") {
-      // The other player already started the rematch - nothing to do.
+      // Another player already started the rematch - nothing to do.
       return null;
     }
 
-    // Swap who goes first so both players get a fair share of openings.
-    const nextStartingSeat = otherSeat(room.state.startingSeat);
-    const { state, secret } = getGameEngine(room.game_type).createInitialState(nextStartingSeat);
+    // Pass the first move round the table so everyone gets a fair share of openings.
+    const playerCount = room.players.length;
+    const nextStartingSeat = (room.state.startingSeat + 1) % playerCount;
+    const { state, secret } = newGame(requireGameType(room), nextStartingSeat, playerCount);
 
-    return {
-      status: "playing",
-      players: room.players,
-      state,
-      playerTokens: privateData.player_tokens,
-      playerUsers: playerUsersOf(privateData),
-      secret,
-    };
+    return { ...unchanged(loaded), status: "playing", state, secret };
   });
 }
 
 /** The caller's own secret view of the game (e.g. their hidden ships). null for games without one. */
 export async function getPrivateView(code: string, player: PlayerCredentials): Promise<unknown> {
   const loaded = await loadRoom(code);
-  const seat = requireSeat(loaded, player);
-  const engine = getGameEngine(loaded.room.game_type);
+  const seat = seatOf(loaded, player);
+  const { room } = loaded;
+  if (seat === null || !room.game_type || room.status === "lobby") {
+    return null;
+  }
+  const engine = getGameEngine(room.game_type);
   return engine.getPrivateView ? engine.getPrivateView(loaded.privateData.secret, seat) : null;
 }
 
 /**
- * Sends an emote to the room. Only seated players may send, only emotes they own
+ * Sends an emote to the room. Only room members may send (the row's `seat` is their place
+ * among the members), only emotes they own
  * (free ones for guests), and at most one every EMOTE_COOLDOWN_MS.
  */
 export async function sendEmote(code: string, player: PlayerCredentials, emoteId: unknown): Promise<void> {
@@ -416,7 +559,7 @@ export async function sendEmote(code: string, player: PlayerCredentials, emoteId
   }
 
   const loaded = await loadRoom(code);
-  const seat = requireSeat(loaded, player);
+  const seat = requireMember(loaded, player);
   const userId = playerUsersOf(loaded.privateData)[player.id] ?? null;
   if (!(await userOwnsItem(userId, emote.id))) {
     throw new RoomError("Unlock this emote in the store first.", 403);

@@ -28,10 +28,18 @@ export type GameType =
   | "sum-to-fifteen"
   | "corner-race"
   | "word-race"
-  | "bluff-dice";
+  | "bluff-dice"
+  | "land-grab"
+  | "unique-pick"
+  | "bomb-count"
+  | "party-line"
+  | "card-chain";
 
-/** A seat is a player's position in the room: 0 = host, 1 = guest. */
-export type Seat = 0 | 1;
+/**
+ * A seat is a player's position in the current game: 0 = first player, 1 = second, and so on.
+ * Two-player games only ever use 0 and 1; party games use up to their own `maxPlayers`.
+ */
+export type Seat = number;
 
 export type ResultStatus = "ongoing" | "win" | "draw";
 
@@ -60,7 +68,8 @@ export interface GameSetup<TState, TSecret> {
  * `move` is `unknown` because it comes from the network and each engine validates it.
  */
 export interface GameEngine<TState extends BaseGameState, TSecret> {
-  createInitialState(startingSeat: Seat): GameSetup<TState, TSecret>;
+  /** `playerCount` is how many seats the game starts with (2 for two-player games). */
+  createInitialState(startingSeat: Seat, playerCount: number): GameSetup<TState, TSecret>;
   applyMove(state: TState, secret: TSecret, seat: Seat, move: unknown): MoveOutcome<TState, TSecret>;
   /**
    * Optional: the part of the secret one player is allowed to see (e.g. their own ships).
