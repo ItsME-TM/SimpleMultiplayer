@@ -1,6 +1,6 @@
 import "server-only";
-import { AVATARS, getStoreItem, isFreeItem } from "@/lib/store/catalog";
-import type { Account } from "@/lib/store/account";
+import { AVATARS, getCosmetic, getStoreItem, isCosmeticSlot, isFreeItem, type CosmeticSlot } from "@/lib/store/catalog";
+import type { Account, PlayerLook } from "@/lib/store/account";
 import { RoomError } from "./roomError";
 import { getSupabaseAdmin } from "./supabaseAdmin";
 
@@ -39,6 +39,24 @@ export async function requireUserId(request: Request): Promise<string> {
 interface ProfileRow {
   coins: number;
   avatar: string;
+  frame: string | null;
+  name_fx: string | null;
+  badge: string | null;
+}
+
+/** Profile column for each cosmetic slot. */
+const SLOT_COLUMN: Record<CosmeticSlot, "frame" | "name_fx" | "badge"> = { frame: "frame", nameFx: "name_fx", badge: "badge" };
+
+/** The cosmetics a profile wears, skipping ids the catalog no longer knows. */
+function lookOf(profile: ProfileRow): PlayerLook {
+  const look: PlayerLook = {};
+  for (const slot of ["frame", "nameFx", "badge"] as const) {
+    const item = getCosmetic(slot, profile[SLOT_COLUMN[slot]]);
+    if (item) {
+      look[slot] = item.id;
+    }
+  }
+  return look;
 }
 
 /** Loads the user's profile, creating it (with starting coins) on their first visit. */
@@ -51,7 +69,7 @@ async function loadProfile(userId: string): Promise<ProfileRow> {
     throw new RoomError("Could not load your account.", 500, insertError.message);
   }
 
-  const { data, error } = await supabase.from("profiles").select("coins, avatar").eq("id", userId).single();
+  const { data, error } = await supabase.from("profiles").select("coins, avatar, frame, name_fx, badge").eq("id", userId).single();
   if (error || !data) {
     throw new RoomError("Could not load your account.", 500, error?.message);
   }
@@ -68,16 +86,16 @@ async function loadOwnedItemIds(userId: string): Promise<string[]> {
 
 export async function getAccount(userId: string): Promise<Account> {
   const [profile, ownedItemIds] = await Promise.all([loadProfile(userId), loadOwnedItemIds(userId)]);
-  return { coins: profile.coins, avatar: profile.avatar, ownedItemIds };
+  return { coins: profile.coins, avatar: profile.avatar, ownedItemIds, ...lookOf(profile) };
 }
 
-/** The avatar to show for a signed-in player in a room. Guests get none. */
-export async function getAvatarForUser(userId: string | null): Promise<string | undefined> {
+/** What a signed-in player shows off in a room: avatar, frame, name effect and badge. Guests get nothing. */
+export async function getLookForUser(userId: string | null): Promise<PlayerLook & { avatar?: string }> {
   if (!userId) {
-    return undefined;
+    return {};
   }
   const profile = await loadProfile(userId);
-  return profile.avatar;
+  return { avatar: profile.avatar, ...lookOf(profile) };
 }
 
 export async function userOwnsItem(userId: string | null, itemId: string): Promise<boolean> {
@@ -147,3 +165,31 @@ export async function equipAvatar(userId: string, avatarId: unknown): Promise<Ac
   return getAccount(userId);
 }
 
+
+/** Wears a frame, name effect or badge the player owns, or takes it off (itemId null). */
+export async function equipCosmetic(userId: string, slot: unknown, itemId: unknown): Promise<Account> {
+  if (!isCosmeticSlot(slot)) {
+    throw new RoomError("Unknown item type.", 400);
+  }
+  let value: string | null = null;
+  if (itemId !== null) {
+    const item = getCosmetic(slot, typeof itemId === "string" ? itemId : undefined);
+    if (!item) {
+      throw new RoomError("Unknown item.", 400);
+    }
+    if (!(await userOwnsItem(userId, item.id))) {
+      throw new RoomError("Buy this in the store first.", 403);
+    }
+    value = item.id;
+  }
+
+  await loadProfile(userId);
+  const { error } = await getSupabaseAdmin()
+    .from("profiles")
+    .update({ [SLOT_COLUMN[slot]]: value })
+    .eq("id", userId);
+  if (error) {
+    throw new RoomError("Could not change your look.", 500, error.message);
+  }
+  return getAccount(userId);
+}

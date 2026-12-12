@@ -23,7 +23,7 @@ export function HeaderAccount() {
           className="flex items-center gap-2 rounded-full border border-line bg-surface-raised py-0.5 pr-0.5 pl-3 font-semibold hover:border-accent"
         >
           <span className="text-warning">🪙 {account ? account.coins : "…"}</span>
-          <AvatarBadge avatarId={account?.avatar} size="sm" />
+          <AvatarBadge avatarId={account?.avatar} frameId={account?.frame} size="sm" />
         </Link>
       ) : (
         <Link href="/account" className="rounded-lg bg-accent px-3 py-1.5 font-semibold text-white hover:bg-accent-strong">

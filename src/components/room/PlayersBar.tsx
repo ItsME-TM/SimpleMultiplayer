@@ -1,9 +1,11 @@
 import { AvatarBadge } from "@/components/account/AvatarBadge";
+import { PlayerName } from "@/components/account/PlayerName";
 import type { SeatEmotes } from "@/hooks/useRoomEmotes";
 import { SEAT_BORDER_CLASS, SEAT_TEXT_CLASS } from "@/lib/games/seatStyles";
 import type { Seat } from "@/lib/games/types";
 import type { RoomPlayer } from "@/lib/rooms/types";
 import { getStoreItem } from "@/lib/store/catalog";
+import { EmoteBubble } from "./EmoteBubble";
 
 interface PlayersBarProps {
   /** Players in seat order (or every room member, in the lobby). */
@@ -60,7 +62,7 @@ export function PlayersBar({ players, seatCount, mySeat, activeSeat, hostId, emo
             {player && (
               // Three or more cards share a phone-width row, so avatars show from tablet size up.
               <span className={isCompact ? "hidden shrink-0 sm:block" : "shrink-0"}>
-                <AvatarBadge avatarId={player.avatar} size="sm" />
+                <AvatarBadge avatarId={player.avatar} frameId={player.frame} size="sm" />
               </span>
             )}
             <div className="min-w-0 flex-1">
@@ -69,7 +71,7 @@ export function PlayersBar({ players, seatCount, mySeat, activeSeat, hostId, emo
                 {seat === mySeat && " · You"}
               </div>
               <div className="truncate text-sm font-semibold sm:text-base">
-                {player ? player.name : <span className="text-muted">Empty seat</span>}
+                {player ? <PlayerName name={player.name} look={player} /> : <span className="text-muted">Empty seat</span>}
               </div>
             </div>
 
@@ -84,19 +86,12 @@ export function PlayersBar({ players, seatCount, mySeat, activeSeat, hostId, emo
             )}
 
             {emote && shown && (
-              <div
+              <EmoteBubble
                 key={shown.key}
-                role="status"
-                aria-label={`${player?.name ?? "Player"}: ${emote.detail}`}
-                className={
-                  "animate-emote-pop pointer-events-none absolute -top-14 z-10 flex items-center gap-1.5 rounded-2xl " +
-                  "border border-line bg-page px-3 py-1.5 whitespace-nowrap shadow-xl " +
-                  (seat % 2 === 0 ? "left-2" : "right-2")
-                }
-              >
-                <span className="text-3xl">{emote.icon}</span>
-                <span className="text-sm font-bold">{emote.detail}</span>
-              </div>
+                emote={emote}
+                label={`${player?.name ?? "Player"}: ${emote.detail}`}
+                className={"absolute -top-14 z-10 " + (seat % 2 === 0 ? "left-2" : "right-2")}
+              />
             )}
           </div>
         );

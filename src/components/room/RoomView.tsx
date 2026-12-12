@@ -20,6 +20,7 @@ import { getStatusMessage, type StatusTone } from "@/lib/games/status";
 import type { BaseGameState, Seat } from "@/lib/games/types";
 import { MAX_ROOM_MEMBERS, roomMembers, type PlayerCredentials, type Room } from "@/lib/rooms/types";
 import type { SeatEmotes } from "@/hooks/useRoomEmotes";
+import type { Account } from "@/lib/store/account";
 import { EmoteBar } from "./EmoteBar";
 import { GameOverCard } from "./GameOverCard";
 import { HowToPlay } from "./HowToPlay";
@@ -99,6 +100,39 @@ function CenteredMessage({ children }: { children: ReactNode }) {
   );
 }
 
+function lookKey(look: { avatar?: string; frame?: string; nameFx?: string; badge?: string }): string {
+  return [look.avatar, look.frame, look.nameFx, look.badge].join("|");
+}
+
+/**
+ * Someone who buys or puts on a frame, name effect, badge or avatar while in a room re-joins
+ * quietly so everyone sees the new look. The server keeps the old look if the account doesn't match.
+ */
+function useShowLatestLook(
+  code: string,
+  room: Room | null,
+  player: PlayerCredentials | null,
+  account: Account | null,
+  applyRoomUpdate: (room: Room) => void,
+) {
+  const me = room && player ? roomMembers(room).find((member) => member.id === player.id) : undefined;
+  const wanted = account ? lookKey(account) : null;
+  const shown = me ? lookKey(me) : null;
+  const lastTried = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!player || !wanted || shown === null || wanted === shown || lastTried.current === wanted) {
+      return;
+    }
+    lastTried.current = wanted;
+    joinRoom(code, player)
+      .then(applyRoomUpdate)
+      .catch(() => {
+        // Only cosmetic: the old look stays until the next visit.
+      });
+  }, [code, player, wanted, shown, applyRoomUpdate]);
+}
+
 export function RoomView({ code }: { code: string }) {
   const { player, isLoaded, savePlayerName } = usePlayer();
   const { room, isLoading, loadError, applyRoomUpdate } = useRoom(code);
@@ -118,6 +152,7 @@ export function RoomView({ code }: { code: string }) {
   const privateView = usePrivateView(room, player ?? null, needsPrivateView);
   const emotes = useRoomEmotes(room?.id);
   const { session, account } = useAuth();
+  useShowLatestLook(code, room, player ?? null, account, applyRoomUpdate);
   const coinsEarned = useCoinsEarned(room?.status, Boolean(session), account?.coins);
   const optimistic = useOptimisticMoves({
     room,
