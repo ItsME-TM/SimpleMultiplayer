@@ -8,7 +8,7 @@ import { TextInput } from "@/components/ui/TextInput";
 // Google login is turned off for now. To bring it back, add `signInWithGoogle` to this import,
 // un-comment it in src/lib/client/auth.ts, and un-comment the button below.
 import { signInWithEmail, signOut, signUpWithEmail, useAuth } from "@/lib/client/auth";
-import { COINS_FOR_DRAW, COINS_FOR_WIN, DAILY_GAME_COIN_CAP, getAvatar, STARTING_COINS } from "@/lib/store/catalog";
+import { COINS_FOR_DRAW, COINS_FOR_WIN, COSMETIC_SLOTS, DAILY_GAME_COIN_CAP, getAvatar, getCosmetic, STARTING_COINS } from "@/lib/store/catalog";
 import { AvatarBadge } from "./AvatarBadge";
 
 type Mode = "sign-in" | "sign-up";
@@ -123,12 +123,18 @@ export function AccountView() {
     return <SignInForm />;
   }
 
+  const worn = COSMETIC_SLOTS.flatMap((slot) => {
+    const item = getCosmetic(slot, account?.[slot]);
+    return item ? [`${item.icon} ${item.name}`] : [];
+  });
+
   return (
     <Panel className="mx-auto mt-6 flex w-full max-w-md flex-col items-center gap-4 text-center">
-      <AvatarBadge avatarId={account?.avatar} size="lg" />
+      <AvatarBadge avatarId={account?.avatar} frameId={account?.frame} size="lg" className="mt-2" />
       <div>
         <p className="text-sm text-muted">{session.user.email}</p>
         <p className="text-sm text-muted">Playing as {getAvatar(account?.avatar).name}</p>
+        {worn.length > 0 && <p className="text-sm text-muted">Showing off: {worn.join(", ")}</p>}
       </div>
       <p className="text-4xl font-extrabold text-warning">🪙 {account ? account.coins : "…"}</p>
 

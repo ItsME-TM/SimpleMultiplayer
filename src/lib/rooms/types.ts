@@ -1,4 +1,5 @@
 import type { GameType } from "@/lib/games/types";
+import type { PlayerLook } from "@/lib/store/account";
 
 /**
  * lobby    : friends are gathered in the room, picking the next game (no game running).
@@ -8,7 +9,7 @@ import type { GameType } from "@/lib/games/types";
 export type RoomStatus = "lobby" | "waiting" | "playing" | "finished";
 
 /** Public info about a player. The player's secret token is never stored here. */
-export interface RoomPlayer {
+export interface RoomPlayer extends PlayerLook {
   id: string;
   name: string;
   /** Store avatar id, for signed-in players. */

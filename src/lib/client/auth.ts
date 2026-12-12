@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import type { Session } from "@supabase/supabase-js";
 import type { Account } from "@/lib/store/account";
+import type { CosmeticSlot } from "@/lib/store/catalog";
 import { loadSupabaseBrowser, mightHaveSession } from "./supabaseBrowser";
 
 /**
@@ -122,6 +123,11 @@ export function buyStoreItem(itemId: string): Promise<Account> {
 
 export function equipAvatar(avatar: string): Promise<Account> {
   return accountRequest("PATCH", "/api/me", { avatar });
+}
+
+/** Wears a frame, name effect or badge, or takes it off with null. */
+export function equipCosmetic(slot: CosmeticSlot, itemId: string | null): Promise<Account> {
+  return accountRequest("PATCH", "/api/me", { slot, itemId });
 }
 
 function errorMessage(error: { message: string } | null): void {

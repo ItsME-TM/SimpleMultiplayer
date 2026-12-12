@@ -16,8 +16,9 @@ DROP TABLE IF EXISTS public.rooms;
 -- ---------------------------------------------------------------------
 -- Player accounts (NOT dropped on re-run).
 --   profiles    : one row per signed-in user (Supabase Auth), with coins
---                 and the avatar they wear.
---   owned_items : avatars and emotes a user bought in the store.
+--                 and what they wear: avatar, plus an optional animated
+--                 frame, name effect and badge (store item ids; NULL = none).
+--   owned_items : avatars, emotes and cosmetics a user bought in the store.
 --   coin_events : every coin change, for history and the daily cap.
 -- Browsers may read only their OWN rows; every write goes through the
 -- Next.js server (secret key), so coins cannot be edited from devtools.
@@ -26,6 +27,9 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     id          UUID        PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE,
     coins       INTEGER     NOT NULL DEFAULT 50 CHECK (coins >= 0),
     avatar      TEXT        NOT NULL DEFAULT 'smiley',
+    frame       TEXT,
+    name_fx     TEXT,
+    badge       TEXT,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

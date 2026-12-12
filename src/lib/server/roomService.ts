@@ -17,8 +17,9 @@ import {
   type RoomStatus,
   roomMembers,
 } from "@/lib/rooms/types";
+import type { PlayerLook } from "@/lib/store/account";
 import { COINS_FOR_DRAW, COINS_FOR_WIN, getStoreItem } from "@/lib/store/catalog";
-import { getAvatarForUser, userOwnsItem } from "./accountService";
+import { getLookForUser, userOwnsItem } from "./accountService";
 import { RoomError } from "./roomError";
 import { getSupabaseAdmin } from "./supabaseAdmin";
 
@@ -308,8 +309,13 @@ function newGame(gameType: GameType, startingSeat: Seat, playerCount: number) {
   return getGameEngine(gameType).createInitialState(startingSeat, playerCount);
 }
 
-function withAvatar(player: PlayerCredentials, avatar: string | undefined): RoomPlayer {
-  return avatar ? { id: player.id, name: player.name, avatar } : { id: player.id, name: player.name };
+/** The player as others see them: name plus whatever avatar and cosmetics they wear. */
+function withLook(player: PlayerCredentials, look: PlayerLook & { avatar?: string }): RoomPlayer {
+  return { id: player.id, name: player.name, ...look };
+}
+
+function sameLook(a: RoomPlayer, b: RoomPlayer): boolean {
+  return a.avatar === b.avatar && a.frame === b.frame && a.nameFx === b.nameFx && a.badge === b.badge;
 }
 
 // ---------------------------------------------------------------------------
@@ -331,7 +337,7 @@ export async function createRoom(
 
   const supabase = getSupabaseAdmin();
   const setup = gameType ? newGame(gameType, 0, minPlayersOf(getGameInfo(gameType))) : { state: lobbyState(), secret: {} };
-  const host = withAvatar(player, await getAvatarForUser(userId));
+  const host = withLook(player, await getLookForUser(userId));
 
   for (let attempt = 1; attempt <= MAX_CODE_ATTEMPTS; attempt++) {
     const { data: room, error } = await supabase
@@ -383,20 +389,27 @@ export async function joinRoom(
   player: PlayerCredentials,
   userId: string | null,
 ): Promise<Room<BaseGameState>> {
-  const avatar = await getAvatarForUser(userId);
+  const look = await getLookForUser(userId);
   return updateRoomWithRetry(code, (loaded) => {
     const { room, privateData } = loaded;
     const members = roomMembers(room);
 
-    if (members.some((member) => member.id === player.id)) {
+    const existing = members.find((member) => member.id === player.id);
+    if (existing) {
       requireMember(loaded, player); // Re-joining (e.g. page refresh): just verify identity.
-      return null;
+      // Show anything they bought or put on since they joined. Guests keep what they had.
+      const refreshed: RoomPlayer = { id: existing.id, name: existing.name, ...look };
+      if (!userId || playerUsersOf(privateData)[player.id] !== userId || sameLook(existing, refreshed)) {
+        return null;
+      }
+      const swap = (list: RoomPlayer[]) => list.map((member) => (member.id === player.id ? refreshed : member));
+      return { ...unchanged(loaded), members: swap(members), players: swap(room.players) };
     }
     if (members.length >= MAX_ROOM_MEMBERS) {
       throw new RoomError("This room is full.", 409);
     }
 
-    const newcomer = withAvatar(player, avatar);
+    const newcomer = withLook(player, look);
     const playerUsers = playerUsersOf(privateData);
     const update: RoomUpdate = {
       ...unchanged(loaded),
