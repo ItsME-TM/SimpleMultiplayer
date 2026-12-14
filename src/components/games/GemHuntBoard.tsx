@@ -8,9 +8,11 @@ import { ScoreBar } from "./ScoreBar";
 
 const NUMBER_COLORS = ["", "text-sky-300", "text-emerald-300", "text-amber-300", "text-orange-400", "text-red-400", "text-pink-400", "text-purple-300", "text-white"];
 
-export function GemHuntBoard({ room, mySeat, isSending, onMove }: GameBoardProps<GemHuntState>) {
+export function GemHuntBoard({ room, mySeat, isSending, onMove, pendingMove }: GameBoardProps<GemHuntState>) {
   const { cells, gemsFound, lastDig } = room.state;
   const myTurn = isMyTurn(room, mySeat) && !isSending;
+  // The square being dug while the server checks it for a gem.
+  const diggingCell = (pendingMove as GemHuntMove | null | undefined)?.cell ?? null;
 
   return (
     <div className="flex flex-col items-center gap-4">
@@ -32,9 +34,11 @@ export function GemHuntBoard({ room, mySeat, isSending, onMove }: GameBoardProps
               className={
                 `${cellButtonClass(canPlay)} rounded-sm text-lg font-bold ` +
                 (cell === null ? "bg-amber-800" : cell.kind === "gem" ? `${SEAT_BACKGROUND_CLASS[cell.foundBy]}` : "bg-surface") +
-                (index === lastDig ? " ring-2 ring-inset ring-warning" : "")
+                (index === lastDig ? " ring-2 ring-inset ring-warning" : "") +
+                (index === diggingCell ? " animate-pending ring-2 ring-inset ring-accent" : "")
               }
             >
+              {index === diggingCell && cell === null && <span aria-hidden>⛏️</span>}
               {cell?.kind === "gem" && <span className={index === lastDig ? "inline-block animate-blast" : ""}>💎</span>}
               {cell?.kind === "dirt" && index === lastDig && (
                 <span aria-hidden className="animate-splash pointer-events-none absolute inset-0 rounded-full border-2 border-amber-600" />

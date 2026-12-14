@@ -41,7 +41,7 @@ GRANT EXECUTE ON FUNCTION public.new_friend_code() TO service_role;
 
 CREATE TABLE IF NOT EXISTS public.profiles (
     id          UUID        PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE,
-    coins       INTEGER     NOT NULL DEFAULT 50 CHECK (coins >= 0),
+    coins       INTEGER     NOT NULL DEFAULT 100 CHECK (coins >= 0),
     avatar      TEXT        NOT NULL DEFAULT 'smiley',
     frame       TEXT,
     name_fx     TEXT,

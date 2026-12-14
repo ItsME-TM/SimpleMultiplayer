@@ -44,7 +44,7 @@ function parseNumber(text: string): number | null {
   return value;
 }
 
-export function NumberDuelBoard({ room, mySeat, isSending, privateView, onMove }: GameBoardProps<NumberDuelState>) {
+export function NumberDuelBoard({ room, mySeat, isSending, privateView, onMove, pendingMove }: GameBoardProps<NumberDuelState>) {
   const { phase, hasPicked, turnSeat, guesses, revealedNumbers } = room.state;
   const [draft, setDraft] = useState("");
   const myNumber = (privateView as NumberDuelPrivateView | null)?.myNumber ?? null;
@@ -53,6 +53,9 @@ export function NumberDuelBoard({ room, mySeat, isSending, privateView, onMove }
   const canPick = isPlaying && phase === "picking" && !hasPicked[mySeat];
   const canGuess = isPlaying && phase === "guessing" && turnSeat === mySeat;
   const draftNumber = parseNumber(draft);
+  // A guess on its way: shown in your list until the server answers higher or lower.
+  const sentMove = pendingMove as NumberDuelMove | null | undefined;
+  const checkingGuess = sentMove?.type === "guess" ? sentMove.number : null;
 
   function nameOf(seat: Seat): string {
     return seat === mySeat ? "You" : (room.players[seat]?.name ?? "Opponent");
@@ -99,6 +102,7 @@ export function NumberDuelBoard({ room, mySeat, isSending, privateView, onMove }
           {SEATS.map((seat) => {
             const [low, high] = remainingRange(guesses, seat);
             const seatGuesses = guesses.filter((entry) => entry.seat === seat);
+            const pendingGuess = seat === mySeat ? checkingGuess : null;
             return (
               <div key={seat} className="rounded-2xl border border-line bg-surface-raised p-3">
                 <div className={`text-xs font-semibold uppercase ${SEAT_TEXT_CLASS[seat]}`}>{nameOf(seat)}</div>
@@ -112,7 +116,13 @@ export function NumberDuelBoard({ room, mySeat, isSending, privateView, onMove }
                       <span className="text-muted">{HINT_LABEL[entry.hint]}</span>
                     </li>
                   ))}
-                  {seatGuesses.length === 0 && <li className="text-muted">No guesses yet</li>}
+                  {pendingGuess !== null && (
+                    <li className="flex animate-pending justify-between">
+                      <span className="font-mono font-bold">{pendingGuess}</span>
+                      <span className="text-muted">checking…</span>
+                    </li>
+                  )}
+                  {seatGuesses.length === 0 && pendingGuess === null && <li className="text-muted">No guesses yet</li>}
                 </ul>
               </div>
             );

@@ -10,4 +10,10 @@ export interface GameBoardProps<TState> {
   /** The player's own secret view from the server (e.g. their ships), or null. */
   privateView: unknown;
   onMove: (move: unknown) => void;
+  /**
+   * The player's own move that is still on its way to the server, when only the server can
+   * tell its result (a dice roll, a card turning over). Boards show it as happening, e.g. dice
+   * tumbling. null when nothing is on its way.
+   */
+  pendingMove?: unknown;
 }

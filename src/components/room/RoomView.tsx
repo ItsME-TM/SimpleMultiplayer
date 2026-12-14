@@ -134,6 +134,20 @@ function useShowLatestLook(
   }, [code, player, wanted, shown, applyRoomUpdate]);
 }
 
+/** What a waiting move is doing, for moves whose result only the server knows. */
+const PENDING_TEXT: Partial<Record<NonNullable<Room["game_type"]>, (move: unknown) => string | null>> = {
+  "go-fish": () => "Asking…",
+  "twenty-one": (move) => (actionOf(move) === "hit" ? "Drawing a card…" : null),
+  "bluff-dice": (move) => (actionOf(move) === "call" ? "Lifting the cups…" : null),
+  "i-doubt-it": (move) => (actionOf(move) === "doubt" ? "Turning the cards over…" : null),
+  "crazy-eights": (move) => (actionOf(move) === "draw" ? "Drawing a card…" : null),
+  "word-race": () => "Checking your letter…",
+};
+
+function actionOf(move: unknown): unknown {
+  return typeof move === "object" && move !== null && "action" in move ? move.action : null;
+}
+
 export function RoomView({ code }: { code: string }) {
   const { player, isLoaded, savePlayerName } = usePlayer();
   const { room, isLoading, loadError, applyRoomUpdate } = useRoom(code);
@@ -150,7 +164,7 @@ export function RoomView({ code }: { code: string }) {
   const needsPrivateView = Boolean(
     room && isSeated && room.game_type && room.status !== "lobby" && getGameInfo(room.game_type).hasPrivateView,
   );
-  const privateView = usePrivateView(room, player ?? null, needsPrivateView);
+  const loadedPrivateView = usePrivateView(room, player ?? null, needsPrivateView);
   const emotes = useRoomEmotes(room?.id);
   const { session, account } = useAuth();
   useShowLatestLook(code, room, player ?? null, account, applyRoomUpdate);
@@ -158,6 +172,9 @@ export function RoomView({ code }: { code: string }) {
   const optimistic = useOptimisticMoves({
     room,
     mySeat: room ? findMySeat(room, player?.id) : null,
+    privateView: loadedPrivateView.view,
+    privateViewVersion: loadedPrivateView.version,
+    applyPrivateView: (savedRoom, view) => loadedPrivateView.seed(savedRoom.code, savedRoom.version, view),
     sendMove: (move) => {
       if (!player) {
         return Promise.reject(new Error("Join the room to play."));
@@ -208,9 +225,9 @@ export function RoomView({ code }: { code: string }) {
   function playMove(move: unknown) {
     setActionError(null);
     haptic(8);
-    // Predictable games show the move at once and save it in the background.
+    // Every game shows the move at once (fully or as "on its way") and saves it in the background.
     if (!optimistic.submitMove(move)) {
-      withPlayer((credentials) => sendMove(code, credentials, move));
+      withPlayer((credentials) => sendMove(code, credentials, move).then((result) => result.room));
     }
   }
 
@@ -233,6 +250,11 @@ export function RoomView({ code }: { code: string }) {
   const shownRoom = optimistic.room ?? room;
   const gameRoom = shownRoom as Room<BaseGameState>;
   const gameInfo = room.game_type && room.status !== "lobby" ? getGameInfo(room.game_type) : null;
+  // Boards with their own animation (dice, digging, flipping) show it themselves.
+  const pendingText =
+    optimistic.pendingMove !== null && room.game_type
+      ? (PENDING_TEXT[room.game_type]?.(optimistic.pendingMove) ?? null)
+      : null;
   const members = roomMembers(room);
   const hostId = members[0]?.id;
   const isMember = Boolean(player && members.some((member) => member.id === player.id));
@@ -394,6 +416,12 @@ export function RoomView({ code }: { code: string }) {
             </p>
           )}
 
+          {pendingText && (
+            <p className="animate-pending text-center text-sm font-semibold text-muted" role="status">
+              {pendingText}
+            </p>
+          )}
+
           <BoardFeedback
             isPlaying={gameRoom.status === "playing" && !isSpectator}
             isMyMove={gameRoom.status === "playing" && !isSpectator && status.tone === "good"}
@@ -403,8 +431,9 @@ export function RoomView({ code }: { code: string }) {
             <GameBoard
               room={shownRoom}
               mySeat={mySeat}
-              isSending={optimistic.canPredict ? false : isSending}
-              privateView={privateView}
+              isSending={optimistic.isWaiting || isSending}
+              privateView={optimistic.privateView}
+              pendingMove={optimistic.pendingMove}
               onMove={playMove}
             />
           </BoardFeedback>

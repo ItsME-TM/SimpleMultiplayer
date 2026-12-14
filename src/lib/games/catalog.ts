@@ -300,6 +300,8 @@ const ALL_GAMES: GameInfo[] = [
     name: "Unique Pick",
     tagline: "Everyone secretly picks 1-10. The lowest number nobody else picked scores.",
     icon: "🤔☝️",
+    // Shows "You picked 4" while the others are still picking.
+    hasPrivateView: true,
     minPlayers: 3,
     maxPlayers: 6,
   },
