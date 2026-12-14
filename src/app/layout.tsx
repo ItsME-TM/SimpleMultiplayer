@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
 import { HeaderAccount } from "@/components/account/HeaderAccount";
+import { ChatToasts } from "@/components/friends/ChatToasts";
 import { InviteToasts } from "@/components/friends/InviteToasts";
 import { EARLY_INSTALL_SCRIPT } from "@/components/pwa/earlyInstallScript";
 import { PwaSetup } from "@/components/pwa/PwaSetup";
@@ -50,6 +51,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {/* Reads the URL, so it streams in after the page instead of blocking prerendering. */}
         <Suspense fallback={null}>
           <InviteToasts />
+          <ChatToasts />
         </Suspense>
         <PwaSetup />
       </body>

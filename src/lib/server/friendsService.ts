@@ -15,6 +15,8 @@ export interface FriendsList {
   incoming: PublicPlayer[];
   /** Requests I sent that are still waiting. */
   outgoing: PublicPlayer[];
+  /** Unread chat messages per friend id; friends with none are left out. */
+  unread: Record<string, number>;
 }
 
 /** What happened when asking to be friends. "accepted" means they had already asked us. */
@@ -62,8 +64,27 @@ async function loadPublicPlayers(userIds: string[]): Promise<Map<string, PublicP
   return new Map((data as PublicProfileRow[]).map((row) => [row.id, publicPlayerOf(row)]));
 }
 
+/** Unread chat message counts per sender id. */
+async function loadUnreadCounts(userId: string): Promise<Record<string, number>> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("friend_messages")
+    .select("sender_id")
+    .eq("recipient_id", userId)
+    .is("read_at", null)
+    .limit(1000);
+  if (error) {
+    throw new RoomError("Could not load your messages.", 500, error.message);
+  }
+  const counts: Record<string, number> = {};
+  for (const row of data ?? []) {
+    const senderId = row.sender_id as string;
+    counts[senderId] = (counts[senderId] ?? 0) + 1;
+  }
+  return counts;
+}
+
 export async function listFriends(userId: string): Promise<FriendsList> {
-  const rows = await loadFriendships(userId);
+  const [rows, unread] = await Promise.all([loadFriendships(userId), loadUnreadCounts(userId)]);
   const otherOf = (row: FriendshipRow) => (row.requester_id === userId ? row.addressee_id : row.requester_id);
   const players = await loadPublicPlayers(rows.map(otherOf));
   const pick = (filter: (row: FriendshipRow) => boolean) =>
@@ -76,6 +97,7 @@ export async function listFriends(userId: string): Promise<FriendsList> {
     friends: pick((row) => row.status === "accepted"),
     incoming: pick((row) => row.status === "pending" && row.addressee_id === userId),
     outgoing: pick((row) => row.status === "pending" && row.requester_id === userId),
+    unread,
   };
 }
 
