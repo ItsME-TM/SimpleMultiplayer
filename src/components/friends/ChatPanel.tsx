@@ -20,13 +20,46 @@ interface ChatPanelProps {
   isInviting: boolean;
 }
 
-/** Adds messages by id, keeping the list in time order and free of duplicates. */
-function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
-  const byId = new Map(current.map((message) => [message.id, message]));
+/** A message on screen. Ones I just sent show at once as "sending" until the server saves them. */
+interface ShownMessage extends ChatMessage {
+  /** Set only on my messages the server hasn't confirmed yet. */
+  localId?: string;
+  status?: "sending" | "failed";
+}
+
+let nextLocalId = 0;
+
+/**
+ * Adds saved messages by id, keeping them in time order without duplicates, with unsaved ones last.
+ * A saved message of mine also replaces the oldest "sending" copy with the same text, which covers
+ * Realtime delivering it before the send request itself answers.
+ */
+function mergeMessages(current: ShownMessage[], incoming: ChatMessage[]): ShownMessage[] {
+  const byId = new Map<number, ShownMessage>();
+  let pending: ShownMessage[] = [];
+  for (const message of current) {
+    if (message.localId) {
+      pending.push(message);
+    } else {
+      byId.set(message.id, message);
+    }
+  }
   for (const message of incoming) {
+    if (message.fromMe && !byId.has(message.id)) {
+      const index = pending.findIndex((other) => other.status === "sending" && other.body === message.body);
+      if (index !== -1) {
+        pending = pending.filter((_, otherIndex) => otherIndex !== index);
+      }
+    }
     byId.set(message.id, message);
   }
-  return [...byId.values()].sort((a, b) => a.id - b.id);
+  return [...[...byId.values()].sort((a, b) => a.id - b.id), ...pending];
+}
+
+/** Drops one unsaved message, then adds the saved copy (if any). */
+function settleMessage(current: ShownMessage[], localId: string, saved: ChatMessage | null): ShownMessage[] {
+  const rest = current.filter((message) => message.localId !== localId);
+  return saved ? mergeMessages(rest, [saved]) : rest;
 }
 
 function timeLabel(createdAt: string): string {
@@ -38,9 +71,8 @@ function timeLabel(createdAt: string): string {
  * player may read (RLS), and this panel keeps the ones between the two of them.
  */
 export function ChatPanel({ myUserId, friend, onBack, onInvite, isInviting }: ChatPanelProps) {
-  const [messages, setMessages] = useState<ChatMessage[] | null>(null);
+  const [messages, setMessages] = useState<ShownMessage[] | null>(null);
   const [draft, setDraft] = useState("");
-  const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const listEndRef = useRef<HTMLDivElement>(null);
   const friendId = friend.id;
@@ -111,23 +143,38 @@ export function ChatPanel({ myUserId, friend, onBack, onInvite, isInviting }: Ch
     listEndRef.current?.scrollIntoView({ block: "end" });
   }, [messageCount]);
 
-  async function handleSend(event: FormEvent<HTMLFormElement>) {
+  /** Sends in the background: the message shows straight away and the box is ready for the next one. */
+  function send(body: string, retryOf?: string) {
+    const localId = retryOf ?? `local-${nextLocalId++}`;
+    const shown: ShownMessage = {
+      id: -1,
+      localId,
+      status: "sending",
+      fromMe: true,
+      body,
+      createdAt: new Date().toISOString(),
+    };
+    setError(null);
+    setMessages((current) => [...(current ?? []).filter((message) => message.localId !== localId), shown]);
+
+    sendChatMessage(friendId, body)
+      .then((saved) => setMessages((current) => settleMessage(current ?? [], localId, saved)))
+      .catch((sendError: unknown) => {
+        setError(sendError instanceof Error ? sendError.message : "Could not send the message.");
+        setMessages((current) =>
+          (current ?? []).map((message) => (message.localId === localId ? { ...message, status: "failed" } : message)),
+        );
+      });
+  }
+
+  function handleSend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const body = draft.trim();
-    if (body.length === 0 || isSending) {
+    if (body.length === 0) {
       return;
     }
-    setIsSending(true);
-    setError(null);
-    try {
-      const sent = await sendChatMessage(friendId, body);
-      setMessages((current) => mergeMessages(current ?? [], [sent]));
-      setDraft("");
-    } catch (sendError) {
-      setError(sendError instanceof Error ? sendError.message : "Could not send the message.");
-    } finally {
-      setIsSending(false);
-    }
+    setDraft("");
+    send(body);
   }
 
   return (
@@ -149,16 +196,30 @@ export function ChatPanel({ myUserId, friend, onBack, onInvite, isInviting }: Ch
           <p className="m-auto text-center text-sm text-muted">No messages yet. Say hi to {friend.name}!</p>
         )}
         {messages?.map((message) => (
-          <div key={message.id} className={`flex flex-col ${message.fromMe ? "items-end" : "items-start"}`}>
+          <div key={message.localId ?? message.id} className={`flex flex-col ${message.fromMe ? "items-end" : "items-start"}`}>
             <p
               className={
                 "max-w-[80%] rounded-2xl px-3 py-2 text-sm break-words whitespace-pre-wrap " +
-                (message.fromMe ? "rounded-br-sm bg-accent text-on-accent" : "rounded-bl-sm bg-surface-raised text-ink")
+                (message.fromMe ? "rounded-br-sm bg-accent text-on-accent" : "rounded-bl-sm bg-surface-raised text-ink") +
+                (message.status === "sending" ? " opacity-70" : "") +
+                (message.status === "failed" ? " opacity-50" : "")
               }
             >
               {message.body}
             </p>
-            <span className="px-1 text-[10px] text-muted">{timeLabel(message.createdAt)}</span>
+            {message.status === "failed" ? (
+              <button
+                type="button"
+                className="px-1 text-[11px] font-semibold text-danger underline"
+                onClick={() => message.localId && send(message.body, message.localId)}
+              >
+                Not sent. Tap to try again
+              </button>
+            ) : (
+              <span className="px-1 text-[10px] text-muted">
+                {message.status === "sending" ? "Sending…" : timeLabel(message.createdAt)}
+              </span>
+            )}
           </div>
         ))}
         <div ref={listEndRef} />
@@ -170,7 +231,7 @@ export function ChatPanel({ myUserId, friend, onBack, onInvite, isInviting }: Ch
         </p>
       )}
 
-      <form onSubmit={(event) => void handleSend(event)} className="flex gap-2">
+      <form onSubmit={handleSend} className="flex gap-2">
         <TextInput
           aria-label={`Message ${friend.name}`}
           placeholder={`Message ${friend.name}`}
@@ -179,7 +240,8 @@ export function ChatPanel({ myUserId, friend, onBack, onInvite, isInviting }: Ch
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
         />
-        <Button type="submit" className="shrink-0" disabled={isSending || draft.trim().length === 0}>
+        {/* Keeps the keyboard open on phones, so the next message can be typed straight away. */}
+        <Button type="submit" className="shrink-0" disabled={draft.trim().length === 0} onPointerDown={(event) => event.preventDefault()}>
           Send
         </Button>
       </form>
