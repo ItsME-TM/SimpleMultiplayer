@@ -46,8 +46,30 @@ export function joinRoom(code: string, player: PlayerCredentials): Promise<Room>
   return postRoomAction(roomPath(code, "join"), { player }, true);
 }
 
-export function sendMove(code: string, player: PlayerCredentials, move: unknown): Promise<Room> {
-  return postRoomAction(roomPath(code, "move"), { player, move });
+/** The saved room after a move, and the mover's own secret view (e.g. their hand) or null. */
+export interface MoveResult {
+  room: Room;
+  view: unknown;
+}
+
+/**
+ * Network failures (no answer at all) come back as this message, so the player knows
+ * the move didn't reach the server.
+ */
+export const CONNECTION_ERROR = "Couldn't reach the server. Check your connection.";
+
+export async function sendMove(code: string, player: PlayerCredentials, move: unknown): Promise<MoveResult> {
+  let response: Response;
+  try {
+    response = await postJson(roomPath(code, "move"), { player, move });
+  } catch {
+    throw new Error(CONNECTION_ERROR);
+  }
+  const data: { room?: Room; view?: unknown; error?: string } | null = await response.json().catch(() => null);
+  if (!response.ok || !data?.room) {
+    throw new Error(data?.error ?? FALLBACK_ERROR);
+  }
+  return { room: data.room, view: data.view ?? null };
 }
 
 export function requestRematch(code: string, player: PlayerCredentials): Promise<Room> {

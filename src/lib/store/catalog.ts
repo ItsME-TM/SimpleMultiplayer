@@ -129,7 +129,8 @@ export const DEFAULT_AVATAR_ID = "smiley";
 export const COINS_FOR_WIN = 10;
 export const COINS_FOR_DRAW = 3;
 export const DAILY_GAME_COIN_CAP = 200;
-export const STARTING_COINS = 50;
+/** Coins a new account starts with: enough for a few shop items, not the whole shop. */
+export const STARTING_COINS = 1000;
 
 /**
  * Daily login reward: coins for day 1, 2, 3 ... of a streak of daily visits (UTC days).

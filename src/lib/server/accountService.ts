@@ -8,6 +8,7 @@ import {
   getStoreItem,
   isCosmeticSlot,
   isFreeItem,
+  STARTING_COINS,
   type CosmeticSlot,
 } from "@/lib/store/catalog";
 import type { Account, DailyRewardState, PlayerLook, PublicPlayer } from "@/lib/store/account";
@@ -95,7 +96,7 @@ async function loadProfile(userId: string): Promise<ProfileRow> {
   const supabase = getSupabaseAdmin();
   const { error: insertError } = await supabase
     .from("profiles")
-    .upsert({ id: userId }, { onConflict: "id", ignoreDuplicates: true });
+    .upsert({ id: userId, coins: STARTING_COINS }, { onConflict: "id", ignoreDuplicates: true });
   if (insertError) {
     throw new RoomError("Could not load your account.", 500, insertError.message);
   }

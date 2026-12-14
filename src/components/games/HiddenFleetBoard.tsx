@@ -29,11 +29,13 @@ interface WatersProps {
   shots: ShotMark[];
   sunk: ShipCells[];
   lastShotCell: number | null;
+  /** A shot on its way to the server: marked as aimed until the server says hit or miss. */
+  aimedCell?: number | null;
   /** Set only when the player can fire at this grid right now. */
   onFire?: (cell: number) => void;
 }
 
-function Waters({ title, titleSeat, ships, shots, sunk, lastShotCell, onFire }: WatersProps) {
+function Waters({ title, titleSeat, ships, shots, sunk, lastShotCell, aimedCell = null, onFire }: WatersProps) {
   const shipCellSet = new Set(ships.flat());
   const sunkCellSet = new Set(sunk.flat());
 
@@ -50,6 +52,7 @@ function Waters({ title, titleSeat, ships, shots, sunk, lastShotCell, onFire }: 
           const canFire = onFire !== undefined && shot === null;
 
           const isLastShot = cell === lastShotCell;
+          const isAimed = cell === aimedCell && shot === null;
           const justSunk = isLastShot && isSunk;
 
           return (
@@ -63,6 +66,7 @@ function Waters({ title, titleSeat, ships, shots, sunk, lastShotCell, onFire }: 
                 "relative flex aspect-square select-none items-center justify-center rounded-sm text-xs transition sm:text-sm " +
                 (isSunk ? "bg-danger/50 " : hasShip ? "bg-muted/60 " : "bg-sky-900/40 ") +
                 (isLastShot ? "z-10 ring-2 ring-warning " : "") +
+                (isAimed ? "z-10 animate-pending bg-warning/40 ring-2 ring-warning " : "") +
                 (shot === "hit" && isLastShot ? "bg-orange-500/50 " : "") +
                 (canFire ? `cursor-pointer hover:bg-accent/60 ${PRESS_CLASS} active:bg-warning/60` : "cursor-default")
               }
@@ -75,6 +79,7 @@ function Waters({ title, titleSeat, ships, shots, sunk, lastShotCell, onFire }: 
                 <span aria-hidden className="animate-splash pointer-events-none absolute inset-0 rounded-full border-2 border-sky-300" />
               )}
               {justSunk && <span aria-hidden className="animate-shockwave pointer-events-none absolute -inset-2 rounded-full bg-danger/40" />}
+              {isAimed && <span aria-hidden>🎯</span>}
               {shot === "hit" && <span className={isLastShot ? "animate-blast" : ""}>💥</span>}
               {shot === "miss" && <span className={isLastShot ? "animate-pop-in text-sky-300" : "text-muted"}>{isLastShot ? "💧" : "•"}</span>}
             </button>
@@ -124,7 +129,7 @@ function ShotReport({ room, mySeat }: { room: GameBoardProps<HiddenFleetState>["
   );
 }
 
-export function HiddenFleetBoard({ room, mySeat, isSending, privateView, onMove }: GameBoardProps<HiddenFleetState>) {
+export function HiddenFleetBoard({ room, mySeat, isSending, privateView, onMove, pendingMove }: GameBoardProps<HiddenFleetState>) {
   const { phase, ready, turnSeat, shots, sunk, lastShot, revealedFleets } = room.state;
   const [draftFleet, setDraftFleet] = useState(() => randomFleet());
   const myShips = (privateView as HiddenFleetPrivateView | null)?.myShips ?? null;
@@ -186,6 +191,8 @@ export function HiddenFleetBoard({ room, mySeat, isSending, privateView, onMove 
   const opponentSeat: Seat = mySeat === 0 ? 1 : 0;
   const canFire = isPlaying && phase === "battle" && turnSeat === mySeat && !isSending;
   const fire = (cell: number) => onMove({ type: "fire", cell } satisfies HiddenFleetMove);
+  const aimed = pendingMove as HiddenFleetMove | null | undefined;
+  const aimedCell = aimed?.type === "fire" ? aimed.cell : null;
 
   return (
     <div className="flex flex-col items-center gap-4">
@@ -197,6 +204,7 @@ export function HiddenFleetBoard({ room, mySeat, isSending, privateView, onMove 
           shots={shots[mySeat]}
           sunk={sunk[mySeat]}
           lastShotCell={lastShotAt(mySeat)}
+          aimedCell={aimedCell}
           onFire={canFire ? fire : undefined}
         />
         <Waters

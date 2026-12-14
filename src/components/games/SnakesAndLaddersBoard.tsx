@@ -22,11 +22,12 @@ const DISPLAY_SQUARES: number[] = Array.from({ length: SIDE }, (_, rowFromTop) =
   return rowFromBottom % 2 === 0 ? row : row.reverse();
 }).flat();
 
-export function SnakesAndLaddersBoard({ room, mySeat, isSending, onMove }: GameBoardProps<SnakesAndLaddersState>) {
+export function SnakesAndLaddersBoard({ room, mySeat, isSending, onMove, pendingMove }: GameBoardProps<SnakesAndLaddersState>) {
   const { positions, lastRoll } = room.state;
   const seats = positions.map((_, seat) => seat);
   const myTurn = isMyTurn(room, mySeat) && !isSending;
   const roll: SnakesAndLaddersMove = { action: "roll" };
+  const isRolling = pendingMove !== null && pendingMove !== undefined;
 
   let lastText = "";
   if (lastRoll) {
@@ -81,19 +82,27 @@ export function SnakesAndLaddersBoard({ room, mySeat, isSending, onMove }: GameB
         })}
       </div>
       <div className="flex items-center gap-4">
-        <span key={room.version} className="animate-dice-roll inline-block text-5xl">
-          {lastRoll ? DIE_FACES[lastRoll.roll - 1] : "🎲"}
-        </span>
+        {isRolling ? (
+          <span className="animate-tumble inline-block text-5xl">🎲</span>
+        ) : (
+          <span key={room.version} className="animate-dice-roll inline-block text-5xl">
+            {lastRoll ? DIE_FACES[lastRoll.roll - 1] : "🎲"}
+          </span>
+        )}
         {mySeat !== null && room.status === "playing" && (
           <Button disabled={!myTurn} onClick={() => onMove(roll)}>
             Roll the dice
           </Button>
         )}
       </div>
-      {lastText && (
-        <p key={room.version} className="animate-pop-in text-sm text-muted">
-          {lastText}
-        </p>
+      {isRolling ? (
+        <p className="text-sm text-muted">Rolling…</p>
+      ) : (
+        lastText && (
+          <p key={room.version} className="animate-pop-in text-sm text-muted">
+            {lastText}
+          </p>
+        )
       )}
       <p className="text-xs text-muted">Land exactly on 100 to win. Rolling past it bounces you back.</p>
     </div>

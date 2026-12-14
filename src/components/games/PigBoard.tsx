@@ -9,11 +9,12 @@ import { ScoreBar } from "./ScoreBar";
 
 const DIE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 
-export function PigBoard({ room, mySeat, isSending, onMove }: GameBoardProps<PigState>) {
+export function PigBoard({ room, mySeat, isSending, onMove, pendingMove }: GameBoardProps<PigState>) {
   const { scores, turnTotal, lastAction, target, turnSeat } = room.state;
   const myTurn = isMyTurn(room, mySeat) && !isSending;
   const roll: PigMove = { action: "roll" };
   const hold: PigMove = { action: "hold" };
+  const isRolling = (pendingMove as PigMove | null)?.action === "roll";
 
   let lastText = "";
   if (lastAction) {
@@ -31,17 +32,23 @@ export function PigBoard({ room, mySeat, isSending, onMove }: GameBoardProps<Pig
     <div className="flex flex-col items-center gap-5">
       <ScoreBar room={room} mySeat={mySeat} scores={scores} label={`banked of ${target}`} />
       <div className="flex flex-col items-center gap-1">
-        <div
-          key={room.version}
-          className={
-            "text-8xl leading-none " +
-            (lastAction?.kind === "hold" ? "animate-bump " : "animate-dice-roll ") +
-            (lastAction?.roll === PIG_BUST_FACE ? "text-danger" : "")
-          }
-        >
-          {lastAction?.roll ? DIE_FACES[lastAction.roll - 1] : "🎲"}
-        </div>
-        {lastText && (
+        {isRolling ? (
+          <div className="animate-tumble text-8xl leading-none">🎲</div>
+        ) : (
+          <div
+            key={room.version}
+            className={
+              "text-8xl leading-none " +
+              (lastAction?.kind === "hold" ? "animate-bump " : "animate-dice-roll ") +
+              (lastAction?.roll === PIG_BUST_FACE ? "text-danger" : "")
+            }
+          >
+            {lastAction?.roll ? DIE_FACES[lastAction.roll - 1] : "🎲"}
+          </div>
+        )}
+        {isRolling ? (
+          <p className="text-sm text-muted">Rolling…</p>
+        ) : lastText && (
           <p
             key={room.version}
             className={`text-sm ${lastAction?.roll === PIG_BUST_FACE ? "animate-shake font-semibold text-danger" : "animate-pop-in text-muted"}`}

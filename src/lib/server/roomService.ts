@@ -543,8 +543,17 @@ export async function returnToLobby(code: string, player: PlayerCredentials): Pr
   });
 }
 
-export async function makeMove(code: string, player: PlayerCredentials, move: unknown): Promise<Room<BaseGameState>> {
-  return updateRoomWithRetry(code, (loaded) => {
+/**
+ * Plays a move. Also returns the mover's own secret view after the move (e.g. their hand), so
+ * card games can show it with the move instead of loading it in a second request.
+ */
+export async function makeMove(
+  code: string,
+  player: PlayerCredentials,
+  move: unknown,
+): Promise<{ room: Room<BaseGameState>; view: unknown }> {
+  let moverView: unknown = null;
+  const room = await updateRoomWithRetry(code, (loaded) => {
     const { room, privateData } = loaded;
     const seat = requireSeat(loaded, player);
 
@@ -565,6 +574,8 @@ export async function makeMove(code: string, player: PlayerCredentials, move: un
 
     // The match score lives beside the game, so engines never need to carry it.
     const state = room.state.series ? { ...outcome.state, series: room.state.series } : outcome.state;
+    const engine = getGameEngine(requireGameType(room));
+    moverView = engine.getPrivateView ? engine.getPrivateView(outcome.secret, seat) : null;
     return {
       ...unchanged(loaded),
       status: statusFromState(state),
@@ -574,6 +585,7 @@ export async function makeMove(code: string, player: PlayerCredentials, move: un
       ratingPlaces: ratingPlacesFor(loaded, outcome.state),
     };
   });
+  return { room, view: moverView };
 }
 
 export async function startRematch(code: string, player: PlayerCredentials): Promise<Room<BaseGameState>> {

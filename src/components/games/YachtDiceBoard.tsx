@@ -22,9 +22,12 @@ import type { GameBoardProps } from "./gameBoardProps";
 
 const DIE_FACES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 
-export function YachtDiceBoard({ room, mySeat, isSending, onMove }: GameBoardProps<YachtDiceState>) {
+export function YachtDiceBoard({ room, mySeat, isSending, onMove, pendingMove }: GameBoardProps<YachtDiceState>) {
   const { sheets, dice, rollsLeft, turnSeat, lastAction } = room.state;
   const myTurn = isMyTurn(room, mySeat) && !isSending;
+  // While a roll is on its way, the dice being rolled tumble until the server sends the faces.
+  const rolling = pendingMove as YachtDiceMove | null | undefined;
+  const rollingHeld = rolling?.action === "roll" ? rolling.held : null;
   const hasRolled = rollsLeft < YACHT_ROLLS_PER_TURN;
   // Which dice to keep is a local choice until the next roll; it resets when the dice change.
   const [heldState, setHeldState] = useState<{ version: number; held: boolean[] }>({ version: -1, held: [] });
@@ -56,6 +59,7 @@ export function YachtDiceBoard({ room, mySeat, isSending, onMove }: GameBoardPro
         <div className="flex gap-2">
           {dice.map((face, index) => {
             const isHeld = hasRolled && held[index];
+            const isTumbling = rollingHeld !== null && !rollingHeld[index];
             const canToggle = myTurn && hasRolled && rollsLeft > 0;
             return (
               <button
@@ -69,18 +73,20 @@ export function YachtDiceBoard({ room, mySeat, isSending, onMove }: GameBoardPro
                   "flex h-14 w-14 items-center justify-center rounded-xl border-2 text-5xl leading-none transition sm:h-16 sm:w-16 sm:text-6xl " +
                   (face === 0 ? "border-dashed border-line text-muted/40 " : "bg-ink text-page ") +
                   (isHeld ? "-translate-y-1 border-warning shadow-lg shadow-warning/30 " : "border-transparent ") +
-                  (face !== 0 && !room.state.held[index] && hasRolled ? "animate-dice-roll " : "") +
+                  (isTumbling ? "animate-tumble " : face !== 0 && !room.state.held[index] && hasRolled ? "animate-dice-roll " : "") +
                   (canToggle ? `cursor-pointer ${PRESS_CLASS}` : "cursor-default")
                 }
               >
-                {face === 0 ? "?" : DIE_FACES[face]}
+                {isTumbling ? "🎲" : face === 0 ? "?" : DIE_FACES[face]}
               </button>
             );
           })}
         </div>
         {room.status === "playing" && (
           <p className="text-xs text-muted">
-            {myTurn
+            {rollingHeld
+              ? "Rolling…"
+              : myTurn
               ? hasRolled
                 ? rollsLeft > 0
                   ? "Tap dice to keep them, then roll again, or pick a box below."

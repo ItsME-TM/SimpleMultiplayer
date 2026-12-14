@@ -10,9 +10,11 @@ import { SEAT_BORDER_CLASS } from "@/lib/games/seatStyles";
 import type { GameBoardProps } from "./gameBoardProps";
 import { ScoreBar } from "./ScoreBar";
 
-export function MemoryMatchBoard({ room, mySeat, isSending, onMove }: GameBoardProps<MemoryMatchState>) {
+export function MemoryMatchBoard({ room, mySeat, isSending, onMove, pendingMove }: GameBoardProps<MemoryMatchState>) {
   const { revealed, matchedBy, pendingCard, mismatch, scores, turnSeat } = room.state;
   const isMyTurn = room.status === "playing" && mySeat !== null && turnSeat === mySeat;
+  // The card being turned over while the server looks up its picture.
+  const turningCard = (pendingMove as MemoryMatchMove | null | undefined)?.card ?? null;
 
   return (
     <div className="flex flex-col items-center gap-4">
@@ -25,6 +27,7 @@ export function MemoryMatchBoard({ room, mySeat, isSending, onMove }: GameBoardP
           const owner = matchedBy[card];
           const isFaceUp = faceId !== null;
           const isMismatch = mismatch.includes(card);
+          const isTurning = card === turningCard && !isFaceUp;
           const canFlip = isMyTurn && owner === null && card !== pendingCard && !isSending;
           const move: MemoryMatchMove = { card };
 
@@ -43,6 +46,7 @@ export function MemoryMatchBoard({ room, mySeat, isSending, onMove }: GameBoardP
                     ? `${isMismatch ? "border-danger" : "border-warning"} bg-surface-raised `
                     : "border-line bg-accent-strong/40 ") +
                 (isMismatch ? "animate-shake " : "") +
+                (isTurning ? "animate-pending border-accent " : "") +
                 (canFlip ? "cursor-pointer select-none hover:-translate-y-0.5 hover:border-accent active:scale-95" : "cursor-default")
               }
             >
@@ -51,7 +55,7 @@ export function MemoryMatchBoard({ room, mySeat, isSending, onMove }: GameBoardP
                   {MEMORY_FACES[faceId]}
                 </span>
               ) : (
-                <span className="text-2xl text-muted">?</span>
+                <span className={`text-2xl text-muted ${isTurning ? "inline-block animate-flip-in" : ""}`}>?</span>
               )}
             </button>
           );
