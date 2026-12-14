@@ -40,7 +40,7 @@ function runEngine(engine: unknown, state: BaseGameState, secret: unknown, seat:
   return (engine as AnyEngine).applyMove(state, secret, seat, move);
 }
 
-function shown(state: BaseGameState, privateView?: unknown): PreviewOutcome {
+function shown<S extends BaseGameState>(state: S, privateView?: unknown): PreviewOutcome {
   return privateView === undefined ? { ok: true, preview: { state } } : { ok: true, preview: { state, privateView } };
 }
 
