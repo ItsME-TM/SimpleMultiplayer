@@ -1,9 +1,12 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
 import { HeaderAccount } from "@/components/account/HeaderAccount";
+import { ChatToasts } from "@/components/friends/ChatToasts";
 import { InviteToasts } from "@/components/friends/InviteToasts";
+import { EARLY_INSTALL_SCRIPT } from "@/components/pwa/earlyInstallScript";
+import { PwaSetup } from "@/components/pwa/PwaSetup";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -19,11 +22,24 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Simple Multiplayer - free games with friends",
   description: "Play 30+ two-player games with a friend in real time. Play as a guest, or sign in to win coins for avatars and emotes.",
+  applicationName: "Simple Multiplayer",
+  // Lets iPhone users add it to the Home Screen as an app too (Safari: Share, then Add to Home Screen).
+  appleWebApp: { capable: true, title: "Multiplayer", statusBarStyle: "black" },
+};
+
+/** Colours the phone's status bar and the installed app's title bar to match the page. */
+export const viewport: Viewport = {
+  themeColor: "#06101c",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+      <head>
+        {/* Chrome can offer installing before React loads; this keeps the offer for the Install button. */}
+        <script dangerouslySetInnerHTML={{ __html: EARLY_INSTALL_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col font-sans">
         <header className="mx-auto flex w-full max-w-4xl items-center justify-between px-4 py-3 sm:py-5">
           <Link href="/" className="text-lg font-bold tracking-tight">
@@ -35,7 +51,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {/* Reads the URL, so it streams in after the page instead of blocking prerendering. */}
         <Suspense fallback={null}>
           <InviteToasts />
+          <ChatToasts />
         </Suspense>
+        <PwaSetup />
       </body>
     </html>
   );

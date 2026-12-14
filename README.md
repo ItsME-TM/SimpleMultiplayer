@@ -61,6 +61,12 @@ Browser ──POST /api/rooms/...──▶ Next.js route ─▶ roomService ─�
 - **Friends:** every account has a friend code. `/api/friends` adds friends by code or from a room seat, and
   accepts, declines or removes them. `POST /api/rooms/:code/invite` writes to `room_invites`, which only the invited
   friend can read (RLS) and which reaches them via Realtime as a "Join" pop-up. "Rematch" restarts a finished game.
+  On the friends page, "Play" opens a lobby room and invites that friend in one tap.
+- **Friend chat:** `/api/friends/:id/messages` sends and lists private messages between friends (`friend_messages`).
+  Browsers can read only their own chats (RLS) and get new ones live via Realtime; unfriending deletes the pair's chat.
+- **Installable app (PWA):** `src/app/manifest.ts`, icons in `public/icons` and a small service worker (`public/sw.js`)
+  that only shows `public/offline.html` when a page can't load. Chrome on Android offers "Install app"; it opens
+  with no address bar.
 - **Store & emotes:** prices live in `src/lib/store/catalog.ts`; `POST /api/store/buy` spends coins via the
   `buy_item()` SQL function. Emotes go through `POST /api/rooms/:code/emote` (checks the seat, ownership and a
   1.5s cooldown), are stored in `room_emotes`, and reach the opponent via Realtime.

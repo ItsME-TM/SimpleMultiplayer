@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#06101c" />
+    <title>Offline - Simple Multiplayer</title>
+    <style>
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+        padding: 24px; box-sizing: border-box; text-align: center;
+        background: #06101c; color: #e6f3ff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      img { width: 96px; height: 96px; }
+      h1 { margin: 0; font-size: 22px; }
+      p { margin: 0; color: #8aa6c4; max-width: 320px; line-height: 1.5; }
+      button {
+        margin-top: 8px; border: 0; border-radius: 10px; padding: 10px 20px;
+        background: #22d3ee; color: #032029; font-weight: 700; font-size: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <img src="/icons/icon-192.png" alt="" />
+    <h1>You're offline</h1>
+    <p>Games are played live with friends, so you need an internet connection. Check your connection and try again.</p>
+    <button type="button" onclick="location.reload()">Try again</button>
+  </body>
+</html>

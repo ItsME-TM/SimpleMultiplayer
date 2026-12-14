@@ -1,3 +1,4 @@
+import type { ChatMessage } from "@/lib/chat/types";
 import type { Leaderboard } from "@/lib/leaderboard/types";
 import type { PlayerCredentials } from "@/lib/rooms/types";
 import type { PublicPlayer } from "@/lib/store/account";
@@ -11,6 +12,8 @@ export interface FriendsList {
   friends: PublicPlayer[];
   incoming: PublicPlayer[];
   outgoing: PublicPlayer[];
+  /** Unread chat messages per friend id. */
+  unread: Record<string, number>;
 }
 
 export type FriendRequestResult = "requested" | "accepted" | "already_requested" | "already_friends";
@@ -63,6 +66,23 @@ export async function answerFriend(friendId: string, action: FriendAction): Prom
 
 export async function inviteFriend(roomCode: string, player: PlayerCredentials, friendId: string): Promise<void> {
   await request("POST", `/api/rooms/${encodeURIComponent(roomCode)}/invite`, { player, friendId });
+}
+
+function chatPath(friendId: string, action: "messages" | "read"): string {
+  return `/api/friends/${encodeURIComponent(friendId)}/${action}`;
+}
+
+/** Recent messages with a friend, oldest first. Also marks their messages as read. */
+export async function fetchChat(friendId: string): Promise<ChatMessage[]> {
+  return (await request<{ messages: ChatMessage[] }>("GET", chatPath(friendId, "messages"))).messages;
+}
+
+export async function sendChatMessage(friendId: string, body: string): Promise<ChatMessage> {
+  return (await request<{ message: ChatMessage }>("POST", chatPath(friendId, "messages"), { body })).message;
+}
+
+export async function markChatRead(friendId: string): Promise<void> {
+  await request("POST", chatPath(friendId, "read"), {});
 }
 
 /** A friendly line for the result of a friend request. */

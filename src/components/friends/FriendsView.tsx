@@ -1,22 +1,28 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { AvatarBadge } from "@/components/account/AvatarBadge";
 import { PlayerName } from "@/components/account/PlayerName";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { TextInput } from "@/components/ui/TextInput";
+import { usePlayer } from "@/hooks/usePlayer";
 import { useAuth } from "@/lib/client/auth";
+import { closeChat, openChat, useOpenChatId } from "@/lib/client/chatStore";
+import { createRoom } from "@/lib/client/roomsApi";
 import {
   addFriendByCode,
   answerFriend,
   fetchFriends,
   friendRequestMessage,
+  inviteFriend,
   type FriendAction,
   type FriendsList,
 } from "@/lib/client/socialApi";
 import type { PublicPlayer } from "@/lib/store/account";
+import { ChatPanel } from "./ChatPanel";
 
 function PersonRow({ person, children }: { person: PublicPlayer; children?: ReactNode }) {
   return (
@@ -32,6 +38,9 @@ const SMALL_BUTTON = "px-3 py-1.5 text-xs";
 
 export function FriendsView() {
   const { isLoaded, session, account } = useAuth();
+  const router = useRouter();
+  const { player, savePlayerName } = usePlayer();
+  const openChatId = useOpenChatId();
   const [list, setList] = useState<FriendsList | null>(null);
   const [code, setCode] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -39,6 +48,8 @@ export function FriendsView() {
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
   const [wasCopied, setWasCopied] = useState(false);
+  // The friend a game room is being made for, while it is set up.
+  const [invitingId, setInvitingId] = useState<string | null>(null);
   const userId = session?.user.id;
 
   useEffect(() => {
@@ -100,6 +111,60 @@ export function FriendsView() {
     });
   }
 
+  /**
+   * "Play": opens a lobby room (where you pick a game together), invites the friend, and takes you there.
+   * They get a live "come play" pop-up with a Join button.
+   */
+  async function inviteToPlay(person: PublicPlayer) {
+    setInvitingId(person.id);
+    setMessage(null);
+    try {
+      const name = (player?.name || account?.displayName || "Player").trim();
+      const credentials = savePlayerName(name);
+      const room = await createRoom(null, credentials);
+      await inviteFriend(room.code, credentials, person.id);
+      closeChat();
+      router.push(`/room/${room.code}`);
+    } catch (error) {
+      setMessage({ text: error instanceof Error ? error.message : "Could not start a game.", isError: true });
+      setInvitingId(null);
+    }
+  }
+
+  function showChat(person: PublicPlayer) {
+    setMessage(null);
+    openChat(person.id);
+    // Opening the chat reads their messages, so clear the badge straight away.
+    setList((current) =>
+      current && current.unread[person.id] ? { ...current, unread: { ...current.unread, [person.id]: 0 } } : current,
+    );
+  }
+
+  const chatFriend = openChatId ? list?.friends.find((person) => person.id === openChatId) : undefined;
+  if (chatFriend && userId) {
+    return (
+      <Panel className="mx-auto mt-4 flex w-full max-w-2xl flex-col gap-3">
+        <ChatPanel
+          key={chatFriend.id}
+          myUserId={userId}
+          friend={chatFriend}
+          onBack={() => {
+            closeChat();
+            // Pick up new unread counts from other friends.
+            void fetchFriends().then(setList).catch(() => {});
+          }}
+          onInvite={() => void inviteToPlay(chatFriend)}
+          isInviting={invitingId === chatFriend.id}
+        />
+        {message && (
+          <p role="alert" className="text-center text-sm text-danger">
+            {message.text}
+          </p>
+        )}
+      </Panel>
+    );
+  }
+
   async function copyCode() {
     if (!account) {
       return;
@@ -117,7 +182,7 @@ export function FriendsView() {
     <Panel className="mx-auto mt-4 flex w-full max-w-2xl flex-col gap-5">
       <div>
         <h1 className="text-2xl font-bold">👥 Friends</h1>
-        <p className="text-sm text-muted">Add friends to invite them straight into your rooms.</p>
+        <p className="text-sm text-muted">Add friends to chat and invite them straight into a game.</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -188,6 +253,22 @@ export function FriendsView() {
             <ul className="flex flex-col gap-1.5">
               {list.friends.map((person) => (
                 <PersonRow key={person.id} person={person}>
+                  <Button variant="secondary" className={`${SMALL_BUTTON} relative`} onClick={() => showChat(person)} aria-label={`Chat with ${person.name}`}>
+                    💬<span className="hidden sm:inline"> Chat</span>
+                    {(list.unread[person.id] ?? 0) > 0 && (
+                      <span className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full bg-danger px-1 text-center text-[11px] leading-5 font-bold text-page">
+                        {list.unread[person.id] > 9 ? "9+" : list.unread[person.id]}
+                      </span>
+                    )}
+                  </Button>
+                  <Button
+                    className={SMALL_BUTTON}
+                    disabled={invitingId !== null}
+                    onClick={() => void inviteToPlay(person)}
+                    aria-label={`Invite ${person.name} to play`}
+                  >
+                    {invitingId === person.id ? "Starting…" : "🎮 Play"}
+                  </Button>
                   <button
                     type="button"
                     disabled={busyId === person.id}
