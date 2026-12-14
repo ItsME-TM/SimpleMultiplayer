@@ -1,6 +1,16 @@
 import "server-only";
-import { AVATARS, getCosmetic, getStoreItem, isCosmeticSlot, isFreeItem, type CosmeticSlot } from "@/lib/store/catalog";
-import type { Account, PlayerLook } from "@/lib/store/account";
+import { PLAYER_NAME_MAX_LENGTH } from "@/lib/rooms/types";
+import {
+  AVATARS,
+  DAILY_REWARDS,
+  dailyRewardFor,
+  getCosmetic,
+  getStoreItem,
+  isCosmeticSlot,
+  isFreeItem,
+  type CosmeticSlot,
+} from "@/lib/store/catalog";
+import type { Account, DailyRewardState, PlayerLook, PublicPlayer } from "@/lib/store/account";
 import { RoomError } from "./roomError";
 import { getSupabaseAdmin } from "./supabaseAdmin";
 
@@ -42,13 +52,34 @@ interface ProfileRow {
   frame: string | null;
   name_fx: string | null;
   badge: string | null;
+  display_name: string | null;
+  friend_code: string;
+  daily_streak: number;
+  last_daily_claim: string | null;
 }
+
+const PROFILE_COLUMNS = "coins, avatar, frame, name_fx, badge, display_name, friend_code, daily_streak, last_daily_claim";
+
+/** The columns other players may see: what someone wears and the name they go by. Never coins or email. */
+export const PUBLIC_PROFILE_COLUMNS = "id, display_name, avatar, frame, name_fx, badge";
+
+export interface PublicProfileRow {
+  id: string;
+  display_name: string | null;
+  avatar: string;
+  frame: string | null;
+  name_fx: string | null;
+  badge: string | null;
+}
+
+/** Shown for players who haven't played a room or set a name yet. */
+export const UNNAMED_PLAYER = "Player";
 
 /** Profile column for each cosmetic slot. */
 const SLOT_COLUMN: Record<CosmeticSlot, "frame" | "name_fx" | "badge"> = { frame: "frame", nameFx: "name_fx", badge: "badge" };
 
 /** The cosmetics a profile wears, skipping ids the catalog no longer knows. */
-function lookOf(profile: ProfileRow): PlayerLook {
+function lookOf(profile: Pick<ProfileRow, "frame" | "name_fx" | "badge">): PlayerLook {
   const look: PlayerLook = {};
   for (const slot of ["frame", "nameFx", "badge"] as const) {
     const item = getCosmetic(slot, profile[SLOT_COLUMN[slot]]);
@@ -69,11 +100,16 @@ async function loadProfile(userId: string): Promise<ProfileRow> {
     throw new RoomError("Could not load your account.", 500, insertError.message);
   }
 
-  const { data, error } = await supabase.from("profiles").select("coins, avatar, frame, name_fx, badge").eq("id", userId).single();
+  const { data, error } = await supabase.from("profiles").select(PROFILE_COLUMNS).eq("id", userId).single();
   if (error || !data) {
     throw new RoomError("Could not load your account.", 500, error?.message);
   }
   return data as ProfileRow;
+}
+
+/** Makes sure the user has a profile (created with starting coins on their first visit). */
+export async function requireProfile(userId: string): Promise<void> {
+  await loadProfile(userId);
 }
 
 async function loadOwnedItemIds(userId: string): Promise<string[]> {
@@ -84,9 +120,94 @@ async function loadOwnedItemIds(userId: string): Promise<string[]> {
   return (data ?? []).map((row) => row.item_id as string);
 }
 
+/** "YYYY-MM-DD" in UTC, `daysAgo` days before now. Daily rewards follow UTC days, like the database. */
+function utcDate(daysAgo = 0): string {
+  return new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function dailyStateOf(profile: ProfileRow): DailyRewardState {
+  const lastClaim = profile.last_daily_claim;
+  if (lastClaim === utcDate()) {
+    return { streak: profile.daily_streak, canClaim: false, nextReward: dailyRewardFor(profile.daily_streak + 1) };
+  }
+  // Claimed yesterday: the streak is still alive. Otherwise it starts again at day 1.
+  const streak = lastClaim === utcDate(1) ? profile.daily_streak : 0;
+  return { streak, canClaim: true, nextReward: dailyRewardFor(streak + 1) };
+}
+
 export async function getAccount(userId: string): Promise<Account> {
   const [profile, ownedItemIds] = await Promise.all([loadProfile(userId), loadOwnedItemIds(userId)]);
-  return { coins: profile.coins, avatar: profile.avatar, ownedItemIds, ...lookOf(profile) };
+  return {
+    coins: profile.coins,
+    avatar: profile.avatar,
+    ownedItemIds,
+    displayName: profile.display_name,
+    friendCode: profile.friend_code,
+    daily: dailyStateOf(profile),
+    ...lookOf(profile),
+  };
+}
+
+/** Another player as leaderboards and friends lists show them. */
+export function publicPlayerOf(row: PublicProfileRow): PublicPlayer {
+  return { id: row.id, name: row.display_name ?? UNNAMED_PLAYER, avatar: row.avatar, ...lookOf(row) };
+}
+
+function cleanDisplayName(rawName: unknown): string {
+  if (typeof rawName !== "string") {
+    throw new RoomError("Please enter a name.", 400);
+  }
+  const name = rawName.trim();
+  if (name.length === 0 || name.length > PLAYER_NAME_MAX_LENGTH) {
+    throw new RoomError(`Name must be 1-${PLAYER_NAME_MAX_LENGTH} characters.`, 400);
+  }
+  return name;
+}
+
+/** Changes the name shown on leaderboards and to friends. */
+export async function setDisplayName(userId: string, rawName: unknown): Promise<Account> {
+  const name = cleanDisplayName(rawName);
+  await loadProfile(userId);
+  const { error } = await getSupabaseAdmin().from("profiles").update({ display_name: name }).eq("id", userId);
+  if (error) {
+    throw new RoomError("Could not change your name.", 500, error.message);
+  }
+  return getAccount(userId);
+}
+
+/**
+ * The first time a signed-in player sits in a room, their room name becomes their leaderboard name,
+ * so most players never need to set one. A name they chose later is never overwritten.
+ * Best-effort: never fails the room action.
+ */
+export async function rememberDisplayName(userId: string, roomName: string): Promise<void> {
+  const { error } = await getSupabaseAdmin()
+    .from("profiles")
+    .update({ display_name: roomName.slice(0, PLAYER_NAME_MAX_LENGTH) })
+    .eq("id", userId)
+    .is("display_name", null);
+  if (error) {
+    console.warn("Could not save display name:", error.message);
+  }
+}
+
+/** Pays today's login reward. Returns the account after paying and the coins paid. */
+export async function claimDailyReward(userId: string): Promise<{ account: Account; reward: number }> {
+  await loadProfile(userId); // Make sure the profile exists before paying.
+  const { data, error } = await getSupabaseAdmin().rpc("claim_daily_reward", {
+    p_user_id: userId,
+    p_rewards: DAILY_REWARDS,
+  });
+
+  if (error) {
+    if (error.message.includes("already_claimed")) {
+      throw new RoomError("You already took today's reward. Come back tomorrow!", 409);
+    }
+    throw new RoomError("Could not claim the reward.", 500, error.message);
+  }
+
+  const rows = data as { reward: number }[] | null;
+  return { account: await getAccount(userId), reward: rows?.[0]?.reward ?? 0 };
 }
 
 /** What a signed-in player shows off in a room: avatar, frame, name effect and badge. Guests get nothing. */

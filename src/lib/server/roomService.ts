@@ -19,7 +19,8 @@ import {
 } from "@/lib/rooms/types";
 import type { PlayerLook } from "@/lib/store/account";
 import { COINS_FOR_DRAW, COINS_FOR_WIN, getStoreItem } from "@/lib/store/catalog";
-import { getLookForUser, userOwnsItem } from "./accountService";
+import { getLookForUser, rememberDisplayName, userOwnsItem } from "./accountService";
+import { areFriends } from "./friendsService";
 import { RoomError } from "./roomError";
 import { getSupabaseAdmin } from "./supabaseAdmin";
 
@@ -32,6 +33,8 @@ const MIN_TOKEN_LENGTH = 16;
 const MAX_TOKEN_LENGTH = 128;
 const UNIQUE_VIOLATION_CODE = "23505";
 const EMOTE_COOLDOWN_MS = 1500;
+/** The same friend can be invited to the same room again after this long. */
+const INVITE_COOLDOWN_MS = 30 * 1000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface RoomPrivateData {
@@ -46,6 +49,12 @@ interface CoinAward {
   user_id: string;
   amount: number;
   reason: "win" | "draw";
+}
+
+/** A ranked game's finishing places, for apply_game_rating(). Place 1 = winner (a draw puts everyone first). */
+interface RatingPlace {
+  user_id: string;
+  place: number;
 }
 
 interface LoadedRoom {
@@ -64,6 +73,7 @@ interface RoomUpdate {
   playerUsers: Record<string, string>;
   secret: unknown;
   awards?: CoinAward[];
+  ratingPlaces?: RatingPlace[] | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -203,6 +213,7 @@ async function trySaveRoom(room: Room<BaseGameState>, update: RoomUpdate): Promi
     p_player_users: update.playerUsers,
     p_secret: update.secret,
     p_awards: update.awards ?? [],
+    p_rating_places: update.ratingPlaces ?? null,
   });
 
   if (error) {
@@ -304,6 +315,31 @@ function coinAwardsFor(loaded: LoadedRoom, nextState: BaseGameState): CoinAward[
   return signedInUsers.map((userId) => ({ user_id: userId, amount: COINS_FOR_DRAW, reason: "draw" as const }));
 }
 
+/**
+ * Ranked places for the move that just ended a game, or null when the game is unranked.
+ * A game is ranked only when every seat is a different signed-in account, so nobody can
+ * farm rating against a guest window or against themselves.
+ */
+function ratingPlacesFor(loaded: LoadedRoom, nextState: BaseGameState): RatingPlace[] | null {
+  const { room } = loaded;
+  // Only the move that ends the game counts; the version check makes sure it saves once.
+  if (room.state.result.status !== "ongoing" || nextState.result.status === "ongoing") {
+    return null;
+  }
+
+  const playerUsers = playerUsersOf(loaded.privateData);
+  const seatUsers = room.players.map((roomPlayer) => playerUsers[roomPlayer.id] ?? null);
+  if (seatUsers.length < 2 || seatUsers.some((userId) => userId === null) || new Set(seatUsers).size !== seatUsers.length) {
+    return null;
+  }
+
+  const winners = new Set(winnersOf(nextState.result));
+  return seatUsers.map((userId, seat) => ({
+    user_id: userId as string,
+    place: winners.size === 0 || winners.has(seat) ? 1 : 2,
+  }));
+}
+
 /** A fresh game for these seats. */
 function newGame(gameType: GameType, startingSeat: Seat, playerCount: number) {
   return getGameEngine(gameType).createInitialState(startingSeat, playerCount);
@@ -334,6 +370,9 @@ export async function createRoom(
 ): Promise<Room<BaseGameState>> {
   // Cleanup is best-effort, so run it after the response instead of making the player wait for it.
   after(deleteStaleRooms);
+  if (userId) {
+    after(() => rememberDisplayName(userId, player.name));
+  }
 
   const supabase = getSupabaseAdmin();
   const setup = gameType ? newGame(gameType, 0, minPlayersOf(getGameInfo(gameType))) : { state: lobbyState(), secret: {} };
@@ -390,6 +429,9 @@ export async function joinRoom(
   userId: string | null,
 ): Promise<Room<BaseGameState>> {
   const look = await getLookForUser(userId);
+  if (userId) {
+    after(() => rememberDisplayName(userId, player.name));
+  }
   return updateRoomWithRetry(code, (loaded) => {
     const { room, privateData } = loaded;
     const members = roomMembers(room);
@@ -529,6 +571,7 @@ export async function makeMove(code: string, player: PlayerCredentials, move: un
       state,
       secret: outcome.secret,
       awards: coinAwardsFor(loaded, outcome.state),
+      ratingPlaces: ratingPlacesFor(loaded, outcome.state),
     };
   });
 }
@@ -602,5 +645,74 @@ export async function sendEmote(code: string, player: PlayerCredentials, emoteId
   const { error } = await supabase.from("room_emotes").insert({ room_id: loaded.room.id, seat, emote_id: emote.id });
   if (error) {
     throw new RoomError("Could not send the emote.", 500, error.message);
+  }
+}
+
+/**
+ * The account behind another member of the room, so players can add each other as friends
+ * after a game. The caller must be in the room. Never sent to the browser.
+ */
+export async function findMemberUser(code: string, player: PlayerCredentials, rawTargetId: unknown): Promise<string> {
+  const loaded = await loadRoom(code);
+  requireMember(loaded, player);
+
+  const target = roomMembers(loaded.room).find((member) => member.id === rawTargetId);
+  if (!target) {
+    throw new RoomError("That player isn't in this room.", 404);
+  }
+  const userId = playerUsersOf(loaded.privateData)[target.id];
+  if (!userId) {
+    throw new RoomError(`${target.name} is playing as a guest. They need to sign in first.`, 409);
+  }
+  return userId;
+}
+
+/**
+ * Invites a friend into the room. They get a live pop-up with a Join button.
+ * The sender must be in the room and signed in, and the two must be friends.
+ */
+export async function inviteFriend(
+  code: string,
+  player: PlayerCredentials,
+  userId: string,
+  friendId: string,
+): Promise<void> {
+  const loaded = await loadRoom(code);
+  requireMember(loaded, player);
+  const { room } = loaded;
+
+  if (roomMembers(room).length >= MAX_ROOM_MEMBERS) {
+    throw new RoomError("This room is full.", 409);
+  }
+  if (!(await areFriends(userId, friendId))) {
+    throw new RoomError("You can only invite friends.", 403);
+  }
+
+  const supabase = getSupabaseAdmin();
+  const since = new Date(Date.now() - INVITE_COOLDOWN_MS).toISOString();
+  const { data: recent, error: recentError } = await supabase
+    .from("room_invites")
+    .select("id")
+    .eq("to_user", friendId)
+    .eq("from_user", userId)
+    .eq("room_code", room.code)
+    .gt("created_at", since)
+    .limit(1);
+  if (recentError) {
+    throw new RoomError("Could not send the invite.", 500, recentError.message);
+  }
+  if (recent && recent.length > 0) {
+    throw new RoomError("Invite already sent. Give them a moment!", 429);
+  }
+
+  const { error } = await supabase.from("room_invites").insert({
+    to_user: friendId,
+    from_user: userId,
+    from_name: player.name,
+    room_code: room.code,
+    game_type: room.status === "lobby" ? null : room.game_type,
+  });
+  if (error) {
+    throw new RoomError("Could not send the invite.", 500, error.message);
   }
 }

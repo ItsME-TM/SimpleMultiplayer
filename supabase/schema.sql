@@ -9,6 +9,7 @@
 DROP FUNCTION IF EXISTS public.save_room_update(UUID, INTEGER, TEXT, JSONB, JSONB, JSONB, JSONB);
 DROP FUNCTION IF EXISTS public.save_room_update(UUID, INTEGER, TEXT, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB);
 DROP FUNCTION IF EXISTS public.save_room_state(UUID, INTEGER, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB);
+DROP FUNCTION IF EXISTS public.save_room_state(UUID, INTEGER, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB);
 DROP TABLE IF EXISTS public.room_emotes;
 DROP TABLE IF EXISTS public.room_private;
 DROP TABLE IF EXISTS public.rooms;
@@ -20,9 +21,24 @@ DROP TABLE IF EXISTS public.rooms;
 --                 frame, name effect and badge (store item ids; NULL = none).
 --   owned_items : avatars, emotes and cosmetics a user bought in the store.
 --   coin_events : every coin change, for history and the daily cap.
+--   player_ratings, friendships, room_invites : rankings and friends (below).
 -- Browsers may read only their OWN rows; every write goes through the
 -- Next.js server (secret key), so coins cannot be edited from devtools.
 -- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.new_friend_code()
+RETURNS TEXT
+LANGUAGE sql
+VOLATILE
+SET search_path = public
+AS $$
+    -- Same alphabet as room codes: no 0/O or 1/I, so codes are easy to read out.
+    SELECT string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 1 + floor(random() * 32)::INTEGER, 1), '')
+    FROM generate_series(1, 8);
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.new_friend_code() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.new_friend_code() TO service_role;
+
 CREATE TABLE IF NOT EXISTS public.profiles (
     id          UUID        PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE,
     coins       INTEGER     NOT NULL DEFAULT 50 CHECK (coins >= 0),
@@ -30,6 +46,11 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     frame       TEXT,
     name_fx     TEXT,
     badge       TEXT,
+    -- Name on leaderboards and in friends lists (first room name, or set on the account page).
+    display_name     TEXT CHECK (display_name IS NULL OR char_length(display_name) BETWEEN 1 AND 20),
+    friend_code      TEXT        NOT NULL UNIQUE DEFAULT public.new_friend_code(),
+    daily_streak     INTEGER     NOT NULL DEFAULT 0,
+    last_daily_claim DATE,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -151,6 +172,363 @@ GRANT EXECUTE ON FUNCTION public.award_game_coins(JSONB, TEXT) TO service_role;
 REVOKE EXECUTE ON FUNCTION public.buy_item(UUID, TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.buy_item(UUID, TEXT, INTEGER) TO service_role;
 
+-- =====================================================================
+-- Rankings, daily rewards and friends (see migrations/20261214_rankings_daily_friends.sql)
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS public.player_ratings (
+    user_id     UUID        NOT NULL REFERENCES public.profiles (id) ON DELETE CASCADE,
+    game_type   TEXT        NOT NULL,
+    rating      INTEGER     NOT NULL DEFAULT 1000,
+    games       INTEGER     NOT NULL DEFAULT 0,
+    wins        INTEGER     NOT NULL DEFAULT 0,
+    losses      INTEGER     NOT NULL DEFAULT 0,
+    draws       INTEGER     NOT NULL DEFAULT 0,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, game_type)
+);
+
+CREATE INDEX IF NOT EXISTS player_ratings_board_idx ON public.player_ratings (game_type, rating DESC);
+
+ALTER TABLE public.player_ratings ENABLE ROW LEVEL SECURITY;
+-- No policies: only the server reads and writes ratings (leaderboards come from /api/leaderboard).
+
+-- ---------------------------------------------------------------------
+-- apply_game_rating
+-- Purpose : Update Elo ratings after a ranked game. Works for 2+ players:
+--           each player is compared with every other one, and the change
+--           is averaged, so a 6-player game moves ratings as much as a duel.
+-- Params  : p_game_type -> the game played
+--           p_places    -> [{ "user_id": uuid, "place": 1 }, ...]
+--                          place 1 = winner(s); a draw gives everyone place 1.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.apply_game_rating(p_game_type TEXT, p_places JSONB)
+RETURNS VOID
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+DECLARE
+    k_factor   CONSTANT NUMERIC := 32;
+    min_rating CONSTANT INTEGER := 100;
+BEGIN
+    IF p_game_type IS NULL OR p_places IS NULL OR jsonb_array_length(p_places) < 2 THEN
+        RETURN;
+    END IF;
+
+    INSERT INTO player_ratings (user_id, game_type)
+    SELECT DISTINCT (entry ->> 'user_id')::UUID, p_game_type
+    FROM jsonb_array_elements(p_places) AS entry
+    WHERE EXISTS (SELECT 1 FROM profiles WHERE profiles.id = (entry ->> 'user_id')::UUID)
+    ON CONFLICT (user_id, game_type) DO NOTHING;
+
+    -- Lock in a fixed order so two games finishing together can't deadlock.
+    PERFORM 1
+    FROM player_ratings
+    WHERE game_type = p_game_type
+      AND user_id IN (SELECT (entry ->> 'user_id')::UUID FROM jsonb_array_elements(p_places) AS entry)
+    ORDER BY user_id
+    FOR UPDATE;
+
+    WITH seats AS (
+        SELECT (entry ->> 'user_id')::UUID AS user_id, (entry ->> 'place')::INTEGER AS place
+        FROM jsonb_array_elements(p_places) AS entry
+    ),
+    current_ratings AS (
+        SELECT seats.user_id, seats.place, player_ratings.rating
+        FROM seats
+        JOIN player_ratings ON player_ratings.user_id = seats.user_id AND player_ratings.game_type = p_game_type
+    ),
+    sizes AS (
+        SELECT COUNT(*) AS seat_count, COUNT(DISTINCT place) AS place_count FROM current_ratings
+    ),
+    changes AS (
+        SELECT
+            me.user_id,
+            me.place,
+            ROUND(
+                k_factor * SUM(
+                    (CASE WHEN me.place < other.place THEN 1.0 WHEN me.place = other.place THEN 0.5 ELSE 0.0 END)
+                    - 1.0 / (1.0 + POWER(10.0, (other.rating - me.rating) / 400.0))
+                ) / (MAX(sizes.seat_count) - 1)
+            )::INTEGER AS delta,
+            MAX(sizes.place_count) = 1 AS is_draw
+        FROM current_ratings AS me
+        JOIN current_ratings AS other ON other.user_id <> me.user_id
+        CROSS JOIN sizes
+        GROUP BY me.user_id, me.place
+    )
+    UPDATE player_ratings
+    SET
+        rating     = GREATEST(player_ratings.rating + changes.delta, min_rating),
+        games      = player_ratings.games + 1,
+        wins       = player_ratings.wins + CASE WHEN NOT changes.is_draw AND changes.place = 1 THEN 1 ELSE 0 END,
+        losses     = player_ratings.losses + CASE WHEN NOT changes.is_draw AND changes.place > 1 THEN 1 ELSE 0 END,
+        draws      = player_ratings.draws + CASE WHEN changes.is_draw THEN 1 ELSE 0 END,
+        updated_at = NOW()
+    FROM changes
+    WHERE player_ratings.user_id = changes.user_id
+      AND player_ratings.game_type = p_game_type;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.apply_game_rating(TEXT, JSONB) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.apply_game_rating(TEXT, JSONB) TO service_role;
+
+-- ---------------------------------------------------------------------
+-- leaderboard_rows / leaderboard_rank
+-- Purpose : Top players for one game (by rating) or for all games
+--           (p_game_type NULL: by total wins), with what they wear.
+--           With p_user_id, only that player's line (for "your rank").
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.leaderboard_rows(p_game_type TEXT, p_limit INTEGER, p_user_id UUID DEFAULT NULL)
+RETURNS TABLE (
+    user_id      UUID,
+    display_name TEXT,
+    avatar       TEXT,
+    frame        TEXT,
+    name_fx      TEXT,
+    badge        TEXT,
+    rating       INTEGER,
+    games        INTEGER,
+    wins         INTEGER,
+    losses       INTEGER,
+    draws        INTEGER
+)
+LANGUAGE sql
+STABLE
+SET search_path = public
+AS $$
+    WITH totals AS (
+        SELECT
+            r.user_id,
+            CASE WHEN p_game_type IS NULL THEN NULL ELSE MAX(r.rating) END AS rating,
+            SUM(r.games)::INTEGER AS games,
+            SUM(r.wins)::INTEGER AS wins,
+            SUM(r.losses)::INTEGER AS losses,
+            SUM(r.draws)::INTEGER AS draws
+        FROM player_ratings AS r
+        WHERE (p_game_type IS NULL OR r.game_type = p_game_type)
+          AND (p_user_id IS NULL OR r.user_id = p_user_id)
+        GROUP BY r.user_id
+    )
+    SELECT t.user_id, p.display_name, p.avatar, p.frame, p.name_fx, p.badge, t.rating, t.games, t.wins, t.losses, t.draws
+    FROM totals AS t
+    JOIN profiles AS p ON p.id = t.user_id
+    WHERE t.games > 0
+    ORDER BY COALESCE(t.rating, 0) DESC, t.wins DESC, t.games ASC, t.user_id
+    LIMIT LEAST(GREATEST(COALESCE(p_limit, 50), 1), 100);
+$$;
+
+CREATE OR REPLACE FUNCTION public.leaderboard_rank(p_user_id UUID, p_game_type TEXT)
+RETURNS INTEGER
+LANGUAGE sql
+STABLE
+SET search_path = public
+AS $$
+    WITH totals AS (
+        SELECT
+            r.user_id,
+            CASE WHEN p_game_type IS NULL THEN 0 ELSE MAX(r.rating) END AS rating,
+            SUM(r.wins) AS wins,
+            SUM(r.games) AS games
+        FROM player_ratings AS r
+        WHERE p_game_type IS NULL OR r.game_type = p_game_type
+        GROUP BY r.user_id
+        HAVING SUM(r.games) > 0
+    ),
+    me AS (SELECT * FROM totals WHERE user_id = p_user_id)
+    SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM me) THEN NULL ELSE (
+        SELECT COUNT(*)::INTEGER + 1
+        FROM totals, me
+        WHERE totals.rating > me.rating
+           OR (totals.rating = me.rating AND totals.wins > me.wins)
+           OR (totals.rating = me.rating AND totals.wins = me.wins AND totals.games < me.games)
+    ) END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.leaderboard_rows(TEXT, INTEGER, UUID) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.leaderboard_rows(TEXT, INTEGER, UUID) TO service_role;
+REVOKE EXECUTE ON FUNCTION public.leaderboard_rank(UUID, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.leaderboard_rank(UUID, TEXT) TO service_role;
+
+-- ---------------------------------------------------------------------
+-- claim_daily_reward
+-- Purpose : Pay the daily login reward once per UTC day, in ONE transaction.
+--           Claiming on consecutive days grows the streak; missing a day
+--           starts it again at day 1.
+-- Params  : p_user_id
+--           p_rewards -> coins for streak day 1, 2, 3, ... (the server passes
+--                        its own catalog, never the browser's). After the last
+--                        day the list starts over.
+-- Output  : coins after paying, the new streak, and the coins paid.
+--           Raises 'already_claimed' when today's reward was taken.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.claim_daily_reward(p_user_id UUID, p_rewards INTEGER[])
+RETURNS TABLE (coins_after INTEGER, streak_after INTEGER, reward INTEGER)
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+DECLARE
+    today        DATE := (NOW() AT TIME ZONE 'UTC')::DATE;
+    reward_days  INTEGER := COALESCE(array_length(p_rewards, 1), 0);
+    last_claim   DATE;
+    old_streak   INTEGER;
+    new_streak   INTEGER;
+    amount       INTEGER;
+    coins_now    INTEGER;
+BEGIN
+    IF reward_days = 0 THEN
+        RAISE EXCEPTION 'no_rewards';
+    END IF;
+
+    SELECT last_daily_claim, daily_streak INTO last_claim, old_streak
+    FROM profiles
+    WHERE id = p_user_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'no_profile';
+    END IF;
+    IF last_claim = today THEN
+        RAISE EXCEPTION 'already_claimed';
+    END IF;
+
+    new_streak := CASE WHEN last_claim = today - 1 THEN old_streak + 1 ELSE 1 END;
+    amount := p_rewards[((new_streak - 1) % reward_days) + 1];
+    IF amount IS NULL OR amount < 1 OR amount > 1000 THEN
+        RAISE EXCEPTION 'bad_reward';
+    END IF;
+
+    UPDATE profiles
+    SET coins = coins + amount, daily_streak = new_streak, last_daily_claim = today
+    WHERE id = p_user_id
+    RETURNING profiles.coins INTO coins_now;
+
+    INSERT INTO coin_events (user_id, delta, reason) VALUES (p_user_id, amount, 'daily');
+
+    RETURN QUERY SELECT coins_now, new_streak, amount;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.claim_daily_reward(UUID, INTEGER[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_daily_reward(UUID, INTEGER[]) TO service_role;
+
+-- ---------------------------------------------------------------------
+-- Friends
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.friendships (
+    requester_id UUID        NOT NULL REFERENCES public.profiles (id) ON DELETE CASCADE,
+    addressee_id UUID        NOT NULL REFERENCES public.profiles (id) ON DELETE CASCADE,
+    status       TEXT        NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted')),
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    responded_at TIMESTAMPTZ,
+    PRIMARY KEY (requester_id, addressee_id),
+    CHECK (requester_id <> addressee_id)
+);
+
+-- One row per pair, whoever asked first.
+CREATE UNIQUE INDEX IF NOT EXISTS friendships_pair_idx
+    ON public.friendships (LEAST(requester_id, addressee_id), GREATEST(requester_id, addressee_id));
+CREATE INDEX IF NOT EXISTS friendships_addressee_idx ON public.friendships (addressee_id);
+
+ALTER TABLE public.friendships ENABLE ROW LEVEL SECURITY;
+-- No policies: friends are read and changed only through /api/friends.
+
+-- ---------------------------------------------------------------------
+-- send_friend_request
+-- Purpose : Ask to be friends. If the other player already asked us, this
+--           accepts their request instead, so nobody gets stuck waiting.
+-- Output  : 'requested', 'accepted', 'already_requested' or 'already_friends'.
+--           Raises 'self' or 'too_many_requests' (50 unanswered at most).
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.send_friend_request(p_from UUID, p_to UUID)
+RETURNS TEXT
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+DECLARE
+    max_pending CONSTANT INTEGER := 50;
+    existing    friendships;
+BEGIN
+    IF p_from = p_to THEN
+        RAISE EXCEPTION 'self';
+    END IF;
+
+    SELECT * INTO existing
+    FROM friendships
+    WHERE (requester_id = p_from AND addressee_id = p_to)
+       OR (requester_id = p_to AND addressee_id = p_from)
+    FOR UPDATE;
+
+    IF FOUND THEN
+        IF existing.status = 'accepted' THEN
+            RETURN 'already_friends';
+        END IF;
+        IF existing.requester_id = p_to THEN
+            UPDATE friendships
+            SET status = 'accepted', responded_at = NOW()
+            WHERE requester_id = p_to AND addressee_id = p_from;
+            RETURN 'accepted';
+        END IF;
+        RETURN 'already_requested';
+    END IF;
+
+    IF (SELECT COUNT(*) FROM friendships WHERE requester_id = p_from AND status = 'pending') >= max_pending THEN
+        RAISE EXCEPTION 'too_many_requests';
+    END IF;
+
+    INSERT INTO friendships (requester_id, addressee_id) VALUES (p_from, p_to);
+    RETURN 'requested';
+EXCEPTION
+    WHEN unique_violation THEN
+        -- Both players asked at the same moment: one request is enough.
+        RETURN 'already_requested';
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.send_friend_request(UUID, UUID) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.send_friend_request(UUID, UUID) TO service_role;
+
+-- ---------------------------------------------------------------------
+-- room_invites: "come play with me" from one friend to another. The
+-- server checks they are friends before inserting; the recipient's
+-- browser reads only rows addressed to them, live via Realtime.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.room_invites (
+    id         BIGSERIAL   PRIMARY KEY,
+    to_user    UUID        NOT NULL REFERENCES public.profiles (id) ON DELETE CASCADE,
+    from_user  UUID        NOT NULL REFERENCES public.profiles (id) ON DELETE CASCADE,
+    from_name  TEXT        NOT NULL CHECK (char_length(from_name) BETWEEN 1 AND 20),
+    room_code  TEXT        NOT NULL,
+    game_type  TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS room_invites_to_idx ON public.room_invites (to_user, created_at);
+
+ALTER TABLE public.room_invites ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users read invites sent to them" ON public.room_invites;
+CREATE POLICY "Users read invites sent to them"
+    ON public.room_invites FOR SELECT TO authenticated
+    USING ((SELECT auth.uid()) = to_user);
+
+REVOKE ALL ON public.player_ratings, public.friendships, public.room_invites FROM anon, authenticated;
+GRANT SELECT ON public.room_invites TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.player_ratings, public.friendships, public.room_invites TO service_role;
+GRANT USAGE, SELECT ON SEQUENCE public.room_invites_id_seq TO service_role;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'room_invites'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.room_invites;
+    END IF;
+END;
+$$;
+
+
 -- ---------------------------------------------------------------------
 -- rooms: public game state. Everyone can read it, nobody but the
 -- Next.js server (secret key) can write it.
@@ -267,6 +645,8 @@ GRANT USAGE, SELECT ON SEQUENCE public.room_emotes_id_seq, public.coin_events_id
 --           p_player_tokens, p_player_users, p_secret -> new private values
 --           p_awards -> coins to give (see award_game_coins), saved in the
 --                       same transaction so a finished game pays out once.
+--           p_rating_places -> finishing places of a ranked game (see
+--                       apply_game_rating), applied in the same transaction.
 -- Output  : the updated rooms row, or no rows when the version changed
 --           (the caller then reloads and retries).
 -- ---------------------------------------------------------------------
@@ -281,7 +661,8 @@ CREATE OR REPLACE FUNCTION public.save_room_state(
     p_player_tokens    JSONB,
     p_player_users     JSONB,
     p_secret           JSONB,
-    p_awards           JSONB
+    p_awards           JSONB,
+    p_rating_places    JSONB DEFAULT NULL
 )
 RETURNS SETOF public.rooms
 LANGUAGE plpgsql
@@ -318,22 +699,26 @@ BEGIN
         PERFORM award_game_coins(p_awards, updated_room.code);
     END IF;
 
+    IF p_rating_places IS NOT NULL AND jsonb_array_length(p_rating_places) >= 2 THEN
+        PERFORM apply_game_rating(p_game_type, p_rating_places);
+    END IF;
+
     RETURN NEXT updated_room;
 END;
 $$;
 
 -- Only the server (secret key = service_role) may call it.
-REVOKE EXECUTE ON FUNCTION public.save_room_state(UUID, INTEGER, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB)
+REVOKE EXECUTE ON FUNCTION public.save_room_state(UUID, INTEGER, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB)
     FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.save_room_state(UUID, INTEGER, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB)
+GRANT EXECUTE ON FUNCTION public.save_room_state(UUID, INTEGER, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB, JSONB)
     TO service_role;
 
 -- ---------------------------------------------------------------------
 -- cleanup_old_rooms
 -- Purpose : Rooms are temporary, so delete ones nobody has touched for a
 --           day (their room_private and room_emotes rows go with them via
---           ON DELETE CASCADE), and emotes older than an hour (they are
---           only shown live for a few seconds).
+--           ON DELETE CASCADE), and emotes and friend invites older than an
+--           hour (they are only useful for a few minutes).
 --           Never touches accounts, coins, coin history or bought items.
 -- Runs    : every hour via pg_cron (job 'cleanup-old-rooms').
 -- ---------------------------------------------------------------------
@@ -345,6 +730,7 @@ AS $$
 BEGIN
     DELETE FROM public.rooms WHERE updated_at < NOW() - INTERVAL '24 hours';
     DELETE FROM public.room_emotes WHERE created_at < NOW() - INTERVAL '1 hour';
+    DELETE FROM public.room_invites WHERE created_at < NOW() - INTERVAL '1 hour';
 END;
 $$;
 

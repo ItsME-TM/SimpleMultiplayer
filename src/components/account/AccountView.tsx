@@ -7,9 +7,20 @@ import { Panel } from "@/components/ui/Panel";
 import { TextInput } from "@/components/ui/TextInput";
 // Google login is turned off for now. To bring it back, add `signInWithGoogle` to this import,
 // un-comment it in src/lib/client/auth.ts, and un-comment the button below.
-import { signInWithEmail, signOut, signUpWithEmail, useAuth } from "@/lib/client/auth";
-import { COINS_FOR_DRAW, COINS_FOR_WIN, COSMETIC_SLOTS, DAILY_GAME_COIN_CAP, getAvatar, getCosmetic, STARTING_COINS } from "@/lib/store/catalog";
+import { setDisplayName, signInWithEmail, signOut, signUpWithEmail, useAuth } from "@/lib/client/auth";
+import { PLAYER_NAME_MAX_LENGTH } from "@/lib/rooms/types";
+import {
+  COINS_FOR_DRAW,
+  COINS_FOR_WIN,
+  COSMETIC_SLOTS,
+  DAILY_GAME_COIN_CAP,
+  DAILY_REWARDS,
+  getAvatar,
+  getCosmetic,
+  STARTING_COINS,
+} from "@/lib/store/catalog";
 import { AvatarBadge } from "./AvatarBadge";
+import { DailyRewardCard } from "./DailyRewardCard";
 
 type Mode = "sign-in" | "sign-up";
 const MIN_PASSWORD_LENGTH = 6;
@@ -113,6 +124,55 @@ function SignInForm() {
   );
 }
 
+/** The name other players see on leaderboards and in their friends list. */
+function DisplayNameForm({ current }: { current: string | null }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
+  const value = draft ?? current ?? "";
+  const isChanged = value.trim().length > 0 && value.trim() !== current;
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIsSaving(true);
+    setMessage(null);
+    try {
+      await setDisplayName(value.trim());
+      setDraft(null);
+      setMessage({ text: "Saved ✓", isError: false });
+    } catch (error) {
+      setMessage({ text: error instanceof Error ? error.message : "Could not save.", isError: true });
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(event) => void handleSubmit(event)} className="w-full text-left">
+      <label htmlFor="display-name" className="mb-1 block text-sm font-semibold">
+        Name on leaderboards
+      </label>
+      <div className="flex gap-2">
+        <TextInput
+          id="display-name"
+          maxLength={PLAYER_NAME_MAX_LENGTH}
+          autoComplete="nickname"
+          placeholder="Your first room name is used"
+          value={value}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            setMessage(null);
+          }}
+        />
+        <Button type="submit" variant="secondary" className="shrink-0" disabled={!isChanged || isSaving}>
+          Save
+        </Button>
+      </div>
+      {message && <p className={`mt-1 text-xs ${message.isError ? "text-danger" : "text-success"}`}>{message.text}</p>}
+    </form>
+  );
+}
+
 export function AccountView() {
   const { isLoaded, session, account } = useAuth();
 
@@ -138,11 +198,30 @@ export function AccountView() {
       </div>
       <p className="text-4xl font-extrabold text-warning">🪙 {account ? account.coins : "…"}</p>
 
+      <div className="w-full text-left">
+        <DailyRewardCard />
+      </div>
+
+      {account && <DisplayNameForm key={account.displayName ?? ""} current={account.displayName} />}
+
+      {account && (
+        <div className="flex w-full items-center justify-between gap-3 rounded-xl bg-surface-raised p-3 text-left text-sm">
+          <div>
+            <p className="text-muted">Your friend code</p>
+            <p className="font-mono text-lg font-bold tracking-widest text-accent">{account.friendCode}</p>
+          </div>
+          <Link href="/friends" className="rounded-xl border border-line px-3 py-2 font-semibold hover:border-accent">
+            👥 Friends
+          </Link>
+        </div>
+      )}
+
       <div className="w-full rounded-xl bg-surface-raised p-4 text-left text-sm">
         <p className="mb-2 font-semibold">How to earn coins</p>
         <ul className="flex flex-col gap-1 text-muted">
           <li>🏆 Win an online game: +{COINS_FOR_WIN}</li>
           <li>🤝 Draw: +{COINS_FOR_DRAW}</li>
+          <li>📅 Daily reward: {DAILY_REWARDS[0]} to {DAILY_REWARDS[DAILY_REWARDS.length - 1]} a day, more for a streak</li>
           <li>🎁 New accounts start with {STARTING_COINS}</li>
           <li>⏱️ Up to {DAILY_GAME_COIN_CAP} coins from games per day</li>
           <li>📱 One-phone party games don&apos;t give coins</li>

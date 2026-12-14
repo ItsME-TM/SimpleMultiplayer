@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 import { HeaderAccount } from "@/components/account/HeaderAccount";
+import { InviteToasts } from "@/components/friends/InviteToasts";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <HeaderAccount />
         </header>
         <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 pb-10 sm:pb-12">{children}</main>
+        <InviteToasts />
       </body>
     </html>
   );

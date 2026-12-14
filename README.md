@@ -1,7 +1,8 @@
 # 🎲 Simple Multiplayer
 
 Free, real-time 2-player games with friends. Play as a guest (pick a name, create a room, share the link),
-or sign in to win 🪙 coins and spend them on characters and funny in-game emotes.
+or sign in to win 🪙 coins and spend them on characters and funny in-game emotes, climb the 🏆 leaderboards,
+collect a daily reward and invite 👥 friends straight into your room.
 
 **Games:** Tic-Tac-Toe · Connect Four · Rock Paper Scissors (secret picks, first to 3) · Dots & Boxes ·
 Five in a Row · Last Stick · Number Duel (hidden numbers) · Memory Match · Hidden Fleet (hidden ships) ·
@@ -52,6 +53,14 @@ Browser ──POST /api/rooms/...──▶ Next.js route ─▶ roomService ─�
   its access token; the server checks it and links the seat to the user (`room_private.player_users`). When a move
   ends a game, `save_room_update()` pays the winner (+10, draw +3 each) in the same transaction, capped at 200 coins
   per day. No coins when both seats are the same account, and none for the one-phone party games.
+- **Rankings:** when a game ends and every seat is a different signed-in account, `save_room_state()` also calls
+  `apply_game_rating()` (Elo, start 1000, K=32) in the same transaction. `GET /api/leaderboard?game=chess` shows the
+  top 50 per game, or overall wins with no `game`.
+- **Daily reward:** `POST /api/daily` calls `claim_daily_reward()`: one claim per UTC day, a 7-day streak of growing
+  rewards (`DAILY_REWARDS` in `src/lib/store/catalog.ts`); missing a day starts the streak again.
+- **Friends:** every account has a friend code. `/api/friends` adds friends by code or from a room seat, and
+  accepts, declines or removes them. `POST /api/rooms/:code/invite` writes to `room_invites`, which only the invited
+  friend can read (RLS) and which reaches them via Realtime as a "Join" pop-up. "Rematch" restarts a finished game.
 - **Store & emotes:** prices live in `src/lib/store/catalog.ts`; `POST /api/store/buy` spends coins via the
   `buy_item()` SQL function. Emotes go through `POST /api/rooms/:code/emote` (checks the seat, ownership and a
   1.5s cooldown), are stored in `room_emotes`, and reach the opponent via Realtime.
@@ -65,7 +74,9 @@ Browser ──POST /api/rooms/...──▶ Next.js route ─▶ roomService ─�
 | `src/lib/games/` | Pure game engines + catalog + status text |
 | `src/lib/server/` | Room service (business logic), Supabase admin client, route helpers |
 | `src/app/api/rooms/` | Thin API routes: create / join / move / rematch / private / emote |
-| `src/app/api/me`, `src/app/api/store/` | Account (coins, avatar) and store purchases |
+| `supabase/migrations/` | Changes for an existing database, run in date order |
+| `src/app/api/me`, `src/app/api/store/` | Account (coins, avatar, name) and store purchases |
+| `src/app/api/leaderboard`, `src/app/api/daily`, `src/app/api/friends` | Rankings, daily reward, friends |
 | `src/lib/store/` | Store catalog (avatars, emotes, prices) |
 | `src/lib/client/`, `src/hooks/` | Browser API client, player identity, live room hook |
 | `src/components/` | Home page, room view, game boards, UI primitives |
@@ -81,3 +92,6 @@ Browser ──POST /api/rooms/...──▶ Next.js route ─▶ roomService ─�
 ## Deploy for free
 
 Push to GitHub → import in Vercel → add the same 3 environment variables → deploy.
+
+**Updating an existing database:** run any new file in `supabase/migrations/` in the SQL Editor *before* deploying
+the code that needs it (each file can be run more than once safely).

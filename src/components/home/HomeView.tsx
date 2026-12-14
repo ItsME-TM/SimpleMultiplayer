@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
+import { DailyRewardCard } from "@/components/account/DailyRewardCard";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { TextInput } from "@/components/ui/TextInput";
@@ -146,6 +147,8 @@ export function HomeView() {
           Pick a game, share the link, and play live. No account needed.
         </p>
       </div>
+
+      <DailyRewardCard hideWhenClaimed />
 
       <Panel className="grid gap-4 sm:grid-cols-2 sm:gap-6">
         <div>

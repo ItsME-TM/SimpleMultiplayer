@@ -1,0 +1,21 @@
+import { isGameType } from "@/lib/games/catalog";
+import { getUserIdFromRequest } from "@/lib/server/accountService";
+import { getLeaderboard } from "@/lib/server/leaderboardService";
+import { RoomError } from "@/lib/server/roomError";
+import { handleRoute } from "@/lib/server/routeHelpers";
+
+/**
+ * GET /api/leaderboard?game=chess - top players for one game by rating.
+ * Without `game` (or game=all): top players across every game by wins.
+ * An optional Bearer token adds the viewer's own rank.
+ */
+export async function GET(request: Request) {
+  return handleRoute(async () => {
+    const game = new URL(request.url).searchParams.get("game");
+    const gameType = game === null || game === "all" ? null : game;
+    if (gameType !== null && !isGameType(gameType)) {
+      throw new RoomError("Unknown game.", 400);
+    }
+    return { leaderboard: await getLeaderboard(gameType, await getUserIdFromRequest(request)) };
+  });
+}
