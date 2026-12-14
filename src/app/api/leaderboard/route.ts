@@ -10,8 +10,10 @@ import { handleRoute } from "@/lib/server/routeHelpers";
  * An optional Bearer token adds the viewer's own rank.
  */
 export async function GET(request: Request) {
+  // Read the URL outside handleRoute: during the build this throws Next's "render at request time"
+  // signal, which handleRoute would otherwise catch and turn into a 500.
+  const game = new URL(request.url).searchParams.get("game");
   return handleRoute(async () => {
-    const game = new URL(request.url).searchParams.get("game");
     const gameType = game === null || game === "all" ? null : game;
     if (gameType !== null && !isGameType(gameType)) {
       throw new RoomError("Unknown game.", 400);
