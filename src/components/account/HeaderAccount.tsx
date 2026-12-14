@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useAuth } from "@/lib/client/auth";
 import { AvatarBadge } from "./AvatarBadge";
 
-/** Top-right of every page: coins + avatar when signed in, otherwise a sign-in link. */
+const NAV_LINK_CLASS = "rounded-lg px-2 py-1.5 font-semibold text-muted hover:bg-surface-raised hover:text-ink sm:px-2.5";
+
+/** Top-right of every page: leaderboard, friends and store links, plus coins + avatar when signed in, otherwise a sign-in link. */
 export function HeaderAccount() {
   const { isLoaded, session, account } = useAuth();
 
@@ -13,9 +15,17 @@ export function HeaderAccount() {
   }
 
   return (
-    <nav className="flex items-center gap-2 text-sm">
-      <Link href="/store" className="rounded-lg px-2.5 py-1.5 font-semibold text-muted hover:bg-surface-raised hover:text-ink">
-        🛍️ Store
+    <nav className="flex items-center gap-1 text-sm sm:gap-2">
+      <Link href="/leaderboard" className={NAV_LINK_CLASS} aria-label="Leaderboard">
+        🏆<span className="hidden sm:inline"> Ranks</span>
+      </Link>
+      {session && (
+        <Link href="/friends" className={NAV_LINK_CLASS} aria-label="Friends">
+          👥<span className="hidden sm:inline"> Friends</span>
+        </Link>
+      )}
+      <Link href="/store" className={NAV_LINK_CLASS} aria-label="Store">
+        🛍️<span className="hidden sm:inline"> Store</span>
       </Link>
       {session ? (
         <Link

@@ -130,6 +130,28 @@ export function equipCosmetic(slot: CosmeticSlot, itemId: string | null): Promis
   return accountRequest("PATCH", "/api/me", { slot, itemId });
 }
 
+/** Changes the name shown on leaderboards and to friends. */
+export function setDisplayName(displayName: string): Promise<Account> {
+  return accountRequest("PATCH", "/api/me", { displayName });
+}
+
+/** Takes today's login reward. Returns the coins paid; the account (coins, streak) updates everywhere. */
+export async function claimDailyReward(): Promise<number> {
+  const accessToken = await getAccessToken();
+  if (!accessToken) {
+    throw new Error("Please sign in first.");
+  }
+  const response = await fetch("/api/daily", { method: "POST", headers: { Authorization: `Bearer ${accessToken}` } });
+  const data: { account?: Account; reward?: number; error?: string } | null = await response.json().catch(() => null);
+  if (!response.ok || !data?.account) {
+    // e.g. already claimed in another tab: show the real state.
+    void refreshAccount();
+    throw new Error(data?.error ?? FALLBACK_ERROR);
+  }
+  setSnapshot({ account: data.account });
+  return data.reward ?? 0;
+}
+
 function errorMessage(error: { message: string } | null): void {
   if (error) {
     throw new Error(error.message);

@@ -131,6 +131,19 @@ export const COINS_FOR_DRAW = 3;
 export const DAILY_GAME_COIN_CAP = 200;
 export const STARTING_COINS = 50;
 
+/**
+ * Daily login reward: coins for day 1, 2, 3 ... of a streak of daily visits (UTC days).
+ * After the last day the week starts over. Missing a day starts again at day 1.
+ * The server passes this list to claim_daily_reward(), so the browser can't pick its own reward.
+ */
+export const DAILY_REWARDS = [10, 15, 20, 25, 30, 40, 60];
+
+/** Coins for streak day `streak` (1-based). */
+export function dailyRewardFor(streak: number): number {
+  const day = (Math.max(streak, 1) - 1) % DAILY_REWARDS.length;
+  return DAILY_REWARDS[day];
+}
+
 export function getStoreItem(id: unknown): StoreItem | undefined {
   return typeof id === "string" ? ITEMS_BY_ID.get(id) : undefined;
 }

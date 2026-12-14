@@ -27,6 +27,7 @@ import { HowToPlay } from "./HowToPlay";
 import { JoinPanel } from "./JoinPanel";
 import { LobbyPanel } from "./LobbyPanel";
 import { PlayersBar } from "./PlayersBar";
+import { RoomFriendsPanel } from "./RoomFriendsPanel";
 import { RoomCodeChip } from "./RoomCodeChip";
 import { SharePanel } from "./SharePanel";
 
@@ -247,6 +248,18 @@ export function RoomView({ code }: { code: string }) {
     room.status === "waiting" && gameInfo !== null && isMember && room.players.length >= minPlayersOf(gameInfo);
   const isConfirmingEnd = confirmEndVersion === room.version;
 
+  // Signed-in players can invite friends and add the people they play with.
+  const friendsPanel =
+    session && player && isMember ? (
+      <RoomFriendsPanel
+        code={room.code}
+        player={player}
+        members={members}
+        roomHasSpace={roomHasSpace}
+        defaultOpen={room.status === "lobby" || room.status === "waiting"}
+      />
+    ) : null;
+
   function start(gameType: NonNullable<Room["game_type"]>, playerIds?: string[]) {
     withPlayer((credentials) => startGame(code, credentials, gameType, playerIds));
   }
@@ -329,6 +342,8 @@ export function RoomView({ code }: { code: string }) {
 
       {(room.status === "waiting" || room.status === "lobby") && isMember && <SharePanel code={room.code} />}
 
+      {(room.status === "waiting" || room.status === "lobby") && friendsPanel}
+
       {room.status === "waiting" && room.game_type && <HowToPlay gameType={room.game_type} defaultOpen />}
 
       {room.status === "waiting" && isMember && (
@@ -400,9 +415,18 @@ export function RoomView({ code }: { code: string }) {
             <p className="animate-pop-in text-center font-bold text-warning">🪙 +{coinsEarned} coins!</p>
           )}
 
+          {room.status === "finished" && room.players.length >= 2 && room.players.every((seated) => seated.avatar) && (
+            <p className="text-center text-xs text-muted">
+              Everyone here is signed in, so this game counts for the{" "}
+              <Link href="/leaderboard" className="underline">
+                leaderboard 🏆
+              </Link>
+            </p>
+          )}
+
           {room.status === "finished" && !isSpectator && !session && (
             <p className="text-center text-xs text-muted">
-              <Link href="/account" className="underline">Sign in</Link> to earn coins for wins.
+              <Link href="/account" className="underline">Sign in</Link> to earn coins and climb the leaderboard.
             </p>
           )}
 
@@ -410,7 +434,7 @@ export function RoomView({ code }: { code: string }) {
             <div className="flex flex-wrap justify-center gap-2">
               {!isSpectator && (
                 <Button disabled={isSending} onClick={() => withPlayer((credentials) => requestRematch(code, credentials))}>
-                  Play again 🔁
+                  Rematch 🔁
                 </Button>
               )}
               <Button
@@ -442,6 +466,8 @@ export function RoomView({ code }: { code: string }) {
           )}
         </Panel>
       )}
+
+      {room.status === "finished" && friendsPanel}
 
       {room.status !== "waiting" && room.status !== "lobby" && room.game_type && (
         <HowToPlay key={room.game_type} gameType={room.game_type} />
