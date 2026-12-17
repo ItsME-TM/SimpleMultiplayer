@@ -20,7 +20,9 @@ import {
 import type { PlayerLook } from "@/lib/store/account";
 import { COINS_FOR_DRAW, COINS_FOR_WIN, getStoreItem } from "@/lib/store/catalog";
 import { getLookForUser, rememberDisplayName, userOwnsItem } from "./accountService";
+import { invitePayload } from "@/lib/push/shared";
 import { areFriends } from "./friendsService";
+import { queuePush } from "./pushService";
 import { RoomError } from "./roomError";
 import { getSupabaseAdmin } from "./supabaseAdmin";
 
@@ -717,14 +719,19 @@ export async function inviteFriend(
     throw new RoomError("Invite already sent. Give them a moment!", 429);
   }
 
+  const gameType = room.status === "lobby" ? null : room.game_type;
   const { error } = await supabase.from("room_invites").insert({
     to_user: friendId,
     from_user: userId,
     from_name: player.name,
     room_code: room.code,
-    game_type: room.status === "lobby" ? null : room.game_type,
+    game_type: gameType,
   });
   if (error) {
     throw new RoomError("Could not send the invite.", 500, error.message);
   }
+  // The live pop-up only shows while they have the site open; this reaches their phone too.
+  queuePush(friendId, "invites", () =>
+    invitePayload(player.name, room.code, gameType ? getGameInfo(gameType).name : null),
+  );
 }

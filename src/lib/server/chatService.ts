@@ -1,8 +1,10 @@
 import "server-only";
 import { CHAT_MESSAGE_MAX_LENGTH, chatMessageOf, type ChatMessage, type FriendMessageRow } from "@/lib/chat/types";
+import { chatPayload } from "@/lib/push/shared";
 import { PLAYER_NAME_MAX_LENGTH } from "@/lib/rooms/types";
 import { UNNAMED_PLAYER } from "./accountService";
 import { areFriends } from "./friendsService";
+import { queuePush } from "./pushService";
 import { RoomError } from "./roomError";
 import { getSupabaseAdmin } from "./supabaseAdmin";
 
@@ -84,5 +86,6 @@ export async function sendChatMessage(userId: string, friendId: string, rawBody:
   if (error || !data) {
     throw new RoomError("Could not send the message.", 500, error?.message);
   }
+  queuePush(friendId, "messages", () => chatPayload(senderName, userId, body));
   return chatMessageOf(data as FriendMessageRow, userId);
 }

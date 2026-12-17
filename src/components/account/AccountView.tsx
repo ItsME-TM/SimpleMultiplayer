@@ -21,6 +21,7 @@ import {
 } from "@/lib/store/catalog";
 import { AvatarBadge } from "./AvatarBadge";
 import { DailyRewardCard } from "./DailyRewardCard";
+import { NotificationSettings } from "./NotificationSettings";
 
 type Mode = "sign-in" | "sign-up";
 const MIN_PASSWORD_LENGTH = 6;
@@ -215,6 +216,8 @@ export function AccountView() {
           </Link>
         </div>
       )}
+
+      <NotificationSettings />
 
       <div className="w-full rounded-xl bg-surface-raised p-4 text-left text-sm">
         <p className="mb-2 font-semibold">How to earn coins</p>
