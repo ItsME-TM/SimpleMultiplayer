@@ -7,7 +7,7 @@ import { isMyTurn } from "./boardHelpers";
 import { usePreviousBoard } from "./feedback";
 import type { GameBoardProps } from "./gameBoardProps";
 
-export function CheckersBoard({ room, mySeat, isSending, onMove }: GameBoardProps<CheckersState>) {
+export function CheckersBoard({ room, mySeat, viewSeat, isSending, onMove }: GameBoardProps<CheckersState>) {
   const { board, lastMove, jumpingFrom } = room.state;
   const myTurn = isMyTurn(room, mySeat) && !isSending;
   const [selected, setSelected] = useState<number | null>(null);
@@ -18,7 +18,7 @@ export function CheckersBoard({ room, mySeat, isSending, onMove }: GameBoardProp
   const movable = new Set(steps.map((step) => step.from));
   // Show the board from your own side.
   const order = Array.from({ length: CHECKERS_SIZE * CHECKERS_SIZE }, (_, index) => index);
-  const cells = mySeat === 1 ? [...order].reverse() : order;
+  const cells = (viewSeat === undefined ? mySeat : viewSeat) === 1 ? [...order].reverse() : order;
   const mustJump = steps.some((step) => step.captured !== null);
 
   function handleClick(index: number) {

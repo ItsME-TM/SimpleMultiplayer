@@ -6,10 +6,10 @@ import type { Seat } from "@/lib/games/types";
 import { isMyTurn, seatName } from "./boardHelpers";
 import type { GameBoardProps } from "./gameBoardProps";
 
-export function MancalaBoard({ room, mySeat, isSending, onMove }: GameBoardProps<MancalaState>) {
+export function MancalaBoard({ room, mySeat, viewSeat, isSending, onMove }: GameBoardProps<MancalaState>) {
   const { slots, lastSown, extraTurn, turnSeat } = room.state;
   const myTurn = isMyTurn(room, mySeat) && !isSending;
-  const bottomSeat: Seat = mySeat ?? 0;
+  const bottomSeat: Seat = (viewSeat === undefined ? mySeat : viewSeat) ?? 0;
   const topSeat: Seat = bottomSeat === 0 ? 1 : 0;
   // Seeds travel counter-clockwise: left-to-right along the bottom, right-to-left along the top.
   const bottomPits = pitIndexes(bottomSeat);

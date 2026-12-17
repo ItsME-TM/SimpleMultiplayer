@@ -12,7 +12,7 @@ import { SEAT_BACKGROUND_CLASS } from "@/lib/games/seatStyles";
 import { isMyTurn } from "./boardHelpers";
 import type { GameBoardProps } from "./gameBoardProps";
 
-export function CornerRaceBoard({ room, mySeat, isSending, onMove }: GameBoardProps<CornerRaceState>) {
+export function CornerRaceBoard({ room, mySeat, viewSeat, isSending, onMove }: GameBoardProps<CornerRaceState>) {
   const { board, lastMove } = room.state;
   const myTurn = isMyTurn(room, mySeat) && !isSending;
   const [selected, setSelected] = useState<number | null>(null);
@@ -20,7 +20,7 @@ export function CornerRaceBoard({ room, mySeat, isSending, onMove }: GameBoardPr
   const targets = activePiece !== null ? cornerRaceDestinations(board, activePiece) : [];
   // Seat 1 sees the board flipped so their camp is at the bottom too.
   const order = Array.from({ length: CORNER_RACE_SIZE * CORNER_RACE_SIZE }, (_, index) => index);
-  const cells = mySeat === 1 ? [...order].reverse() : order;
+  const cells = (viewSeat === undefined ? mySeat : viewSeat) === 1 ? [...order].reverse() : order;
 
   function handleClick(index: number) {
     if (activePiece !== null && targets.includes(index)) {

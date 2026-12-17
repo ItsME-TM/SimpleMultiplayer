@@ -56,11 +56,14 @@ function materialOf(pieces: ChessPiece[]): number {
   return pieces.reduce((sum, piece) => sum + PIECE_VALUES[kindOfPiece(piece)], 0);
 }
 
-export function ChessBoard({ room, mySeat, isSending, onMove }: GameBoardProps<ChessState>) {
+export function ChessBoard({ room, mySeat, viewSeat, isSending, onMove }: GameBoardProps<ChessState>) {
   const state = room.state;
   const { board, lastMove, inCheck, captured, whiteSeat } = state;
   const myTurn = isMyTurn(room, mySeat) && !isSending;
   const myColor = mySeat === null ? "w" : colorOfSeat(state, mySeat);
+  // The side shown at the bottom: your own, unless the board is set to stay still.
+  const facingSeat = viewSeat === undefined ? mySeat : viewSeat;
+  const viewColor = facingSeat === null ? "w" : colorOfSeat(state, facingSeat);
   const [selected, setSelected] = useState<number | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<{ from: number; to: number } | null>(null);
 
@@ -71,10 +74,10 @@ export function ChessBoard({ room, mySeat, isSending, onMove }: GameBoardProps<C
   const checkedKing = inCheck && room.status === "playing" ? board.indexOf(`${turnColor}K`) : -1;
   const order = Array.from({ length: CHESS_SIZE * CHESS_SIZE }, (_, index) => index);
   // Your own pieces sit at the bottom.
-  const cells = myColor === "b" ? [...order].reverse() : order;
+  const cells = viewColor === "b" ? [...order].reverse() : order;
   const blackSeat = whiteSeat === 0 ? 1 : 0;
-  const topSeat = myColor === "b" ? whiteSeat : blackSeat;
-  const bottomSeat = myColor === "b" ? blackSeat : whiteSeat;
+  const topSeat = viewColor === "b" ? whiteSeat : blackSeat;
+  const bottomSeat = viewColor === "b" ? blackSeat : whiteSeat;
   const lead = materialOf(captured.w) - materialOf(captured.b);
 
   function send(move: ChessMove) {
@@ -123,8 +126,8 @@ export function ChessBoard({ room, mySeat, isSending, onMove }: GameBoardProps<C
           const isSelected = index === selected && canUseSelection;
           const isMine = piece !== null && colorOfPiece(piece) === myColor;
           const canClick = myTurn && (isTarget || isMine || selected !== null);
-          const showFile = row === (myColor === "b" ? 0 : CHESS_SIZE - 1);
-          const showRank = column === (myColor === "b" ? CHESS_SIZE - 1 : 0);
+          const showFile = row === (viewColor === "b" ? 0 : CHESS_SIZE - 1);
+          const showRank = column === (viewColor === "b" ? CHESS_SIZE - 1 : 0);
           return (
             <button
               key={index}

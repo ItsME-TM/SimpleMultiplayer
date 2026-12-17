@@ -16,4 +16,9 @@ export interface GameBoardProps<TState> {
    * tumbling. null when nothing is on its way.
    */
   pendingMove?: unknown;
+  /**
+   * Whose side of the board faces the screen's bottom, for boards that turn to the viewer.
+   * Defaults to `mySeat`. Offline play on one phone sets it so the board stays still between turns.
+   */
+  viewSeat?: Seat | null;
 }

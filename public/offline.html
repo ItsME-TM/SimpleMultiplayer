@@ -15,16 +15,19 @@
       img { width: 96px; height: 96px; }
       h1 { margin: 0; font-size: 22px; }
       p { margin: 0; color: #8aa6c4; max-width: 320px; line-height: 1.5; }
-      button {
-        margin-top: 8px; border: 0; border-radius: 10px; padding: 10px 20px;
-        background: #22d3ee; color: #032029; font-weight: 700; font-size: 16px;
+      a, button {
+        border: 0; border-radius: 10px; padding: 12px 22px; font: inherit; font-weight: 700; font-size: 16px;
+        text-decoration: none; cursor: pointer;
       }
+      .primary { margin-top: 8px; background: #22d3ee; color: #032029; }
+      .secondary { background: transparent; color: #8aa6c4; border: 1px solid #1f3a55; }
     </style>
   </head>
   <body>
     <img src="/icons/icon-192.png" alt="" />
     <h1>You're offline</h1>
-    <p>Games are played live with friends, so you need an internet connection. Check your connection and try again.</p>
-    <button type="button" onclick="location.reload()">Try again</button>
+    <p>This page needs the internet. The offline games still work: chess, dice, party games and more on one phone.</p>
+    <a class="primary" href="/offline">Play offline games</a>
+    <button type="button" class="secondary" onclick="location.reload()">Try again</button>
   </body>
 </html>
