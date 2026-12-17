@@ -40,10 +40,11 @@ export function HeaderAccount() {
           title={account ? `${formatCoinsFull(account.coins)} coins` : undefined}
           className="ml-1 flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface-raised py-0.5 pr-0.5 pl-2 font-semibold whitespace-nowrap hover:border-accent sm:ml-0 sm:gap-2 sm:pl-3"
         >
-          {/* Short form (211K, 1.2M) so a big balance never squeezes the header; the account page shows every digit. */}
+          {/* Phones get the short form (211K, 1.2M) so a big balance never squeezes the header; wider screens and the account page show every digit. */}
           <span className="flex items-center gap-1 text-warning tabular-nums" aria-hidden>
             <span className="text-sm leading-none">🪙</span>
-            <span>{account ? formatCoinsShort(account.coins) : "…"}</span>
+            <span className="sm:hidden">{account ? formatCoinsShort(account.coins) : "…"}</span>
+            <span className="hidden sm:inline">{account ? formatCoinsFull(account.coins) : "…"}</span>
           </span>
           <AvatarBadge avatarId={account?.avatar} frameId={account?.frame} size="sm" />
         </Link>
