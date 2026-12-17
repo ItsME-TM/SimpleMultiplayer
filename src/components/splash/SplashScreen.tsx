@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties, type SyntheticEvent } from "react";
-import { SPLASH_SHIELD_ATTRIBUTE } from "@/lib/splash";
+import { SPLASH_DONE_ATTRIBUTE, SPLASH_SHIELD_ATTRIBUTE } from "@/lib/splash";
 
 /** Total length of the intro, matching the CSS timeline in globals.css (.sm-splash). */
 const SPLASH_MS = 1750;
@@ -89,10 +89,14 @@ export function SplashScreen() {
     if (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement) {
       focused.blur();
     }
-    const timer = window.setTimeout(() => root.removeAttribute(SPLASH_SHIELD_ATTRIBUTE), TAP_SHIELD_MS);
+    const timer = window.setTimeout(() => {
+      root.removeAttribute(SPLASH_SHIELD_ATTRIBUTE);
+      root.setAttribute(SPLASH_DONE_ATTRIBUTE, "");
+    }, TAP_SHIELD_MS);
     return () => {
       window.clearTimeout(timer);
       root.removeAttribute(SPLASH_SHIELD_ATTRIBUTE);
+      root.setAttribute(SPLASH_DONE_ATTRIBUTE, "");
     };
   }, [state]);
 
