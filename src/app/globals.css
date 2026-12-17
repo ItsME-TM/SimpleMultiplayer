@@ -592,6 +592,11 @@ html[data-splash="off"] .sm-splash {
   display: none;
 }
 
+/* Just after the intro goes: a finger still down from skipping it must not tap the page below. */
+html[data-splash-shield] body {
+  pointer-events: none;
+}
+
 .sm-splash {
   position: fixed;
   inset: 0;

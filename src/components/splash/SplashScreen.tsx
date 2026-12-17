@@ -1,10 +1,25 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type SyntheticEvent } from "react";
+import { SPLASH_SHIELD_ATTRIBUTE } from "@/lib/splash";
 
 /** Total length of the intro, matching the CSS timeline in globals.css (.sm-splash). */
 const SPLASH_MS = 1750;
 const REDUCED_MOTION_MS = 700;
+/**
+ * How long taps are ignored after the intro is gone. A tap that skips the intro can still be
+ * down when the intro disappears; without this its click lands on whatever is underneath (the
+ * name or room code box) and the phone's keyboard pops up over the intro.
+ */
+const TAP_SHIELD_MS = 450;
+
+/** Stops a tap on the intro from turning into a click or focus on the page below it. */
+function swallow(event: SyntheticEvent) {
+  if (event.cancelable) {
+    event.preventDefault();
+  }
+  event.stopPropagation();
+}
 
 const FIRST_WORD = "Simple";
 const SECOND_WORD = "Multiplayer";
@@ -65,6 +80,22 @@ export function SplashScreen() {
     return () => window.clearTimeout(timer);
   }, [state]);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    if (state !== "gone" || root.getAttribute("data-splash") === "off") return;
+    root.setAttribute(SPLASH_SHIELD_ATTRIBUTE, "");
+    // If anything took focus while the intro covered the page, let it go so no keyboard opens.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement) {
+      focused.blur();
+    }
+    const timer = window.setTimeout(() => root.removeAttribute(SPLASH_SHIELD_ATTRIBUTE), TAP_SHIELD_MS);
+    return () => {
+      window.clearTimeout(timer);
+      root.removeAttribute(SPLASH_SHIELD_ATTRIBUTE);
+    };
+  }, [state]);
+
   if (state === "gone") return null;
 
   const letters = (word: string, accent: boolean, offset: number) =>
@@ -84,6 +115,9 @@ export function SplashScreen() {
       data-leaving={state === "leaving" ? "" : undefined}
       aria-hidden="true"
       onPointerDown={() => setState((current) => (current === "playing" ? "leaving" : current))}
+      onTouchEnd={swallow}
+      onMouseDown={swallow}
+      onClick={swallow}
     >
       <div className="sm-splash-glow" />
       <div className="sm-splash-group">
