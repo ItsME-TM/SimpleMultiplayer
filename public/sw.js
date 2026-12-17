@@ -189,3 +189,49 @@ self.addEventListener("fetch", (event) => {
   }
   // Everything else (API, Supabase, realtime, other sites): the browser handles it as normal.
 });
+
+/*
+ * Phone push notifications (sent by src/lib/server/pushService.ts): game invites, chat messages
+ * and friend requests. Every push shows a notification; tapping it opens the page it is about.
+ */
+function safePath(value) {
+  // Only pages on this site: never another address a push might carry.
+  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : "/";
+}
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = {};
+  }
+  const title = typeof data.title === "string" && data.title ? data.title : "Simple Multiplayer";
+  const options = {
+    body: typeof data.body === "string" ? data.body : "",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
+    data: { url: safePath(data.url) },
+  };
+  if (typeof data.tag === "string" && data.tag) {
+    // A newer push about the same thing (same room, same friend's chat) replaces the older one.
+    options.tag = data.tag;
+    options.renotify = true;
+  }
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const path = safePath(event.notification.data && event.notification.data.url);
+  const target = new URL(path, self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
+      if (open) {
+        return open.focus().then((focused) => (focused || open).navigate(target)).catch(() => self.clients.openWindow(target));
+      }
+      return self.clients.openWindow(target);
+    }),
+  );
+});

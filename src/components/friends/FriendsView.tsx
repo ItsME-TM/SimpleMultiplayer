@@ -52,6 +52,15 @@ export function FriendsView() {
   const [invitingId, setInvitingId] = useState<string | null>(null);
   const userId = session?.user.id;
 
+  // A chat notification opens /friends?chat=<friend id>: open that chat, then tidy the address.
+  useEffect(() => {
+    const chatId = new URLSearchParams(window.location.search).get("chat");
+    if (chatId) {
+      openChat(chatId);
+      router.replace("/friends");
+    }
+  }, [router]);
+
   useEffect(() => {
     if (!userId) {
       return;

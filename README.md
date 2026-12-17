@@ -101,3 +101,9 @@ Push to GitHub → import in Vercel → add the same 3 environment variables →
 
 **Updating an existing database:** run any new file in `supabase/migrations/` in the SQL Editor *before* deploying
 the code that needs it (each file can be run more than once safely).
+
+**Phone notifications (optional):** run `npx web-push generate-vapid-keys` once and add the two keys to Vercel as
+`NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (plus `VAPID_SUBJECT`, a `mailto:` or `https://` contact, if you
+like), then redeploy. Players turn notifications on in *Account*. They get one when a friend invites them to a room,
+sends a chat message, asks to be friends or accepts their request. On iPhone they only work in the app opened from the
+Home Screen icon (Share → Add to Home Screen).

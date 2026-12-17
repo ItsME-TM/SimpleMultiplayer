@@ -193,6 +193,11 @@ export async function signUpWithEmail(email: string, password: string): Promise<
 
 export async function signOut(): Promise<void> {
   const client = await loadSupabaseBrowser();
+  // Stop this device's notifications first, so a shared phone never gets the last player's.
+  const { data } = await client.auth.getSession();
+  await import("./push")
+    .then((push) => push.turnOffThisDevice(data.session?.access_token))
+    .catch(() => undefined);
   await client.auth.signOut();
   setSnapshot({ session: null, account: null });
 }

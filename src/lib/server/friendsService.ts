@@ -1,6 +1,8 @@
 import "server-only";
+import { friendAcceptedPayload, friendRequestPayload } from "@/lib/push/shared";
 import type { PublicPlayer } from "@/lib/store/account";
 import { PUBLIC_PROFILE_COLUMNS, publicPlayerOf, requireProfile, type PublicProfileRow } from "./accountService";
+import { displayNameOf, queuePush } from "./pushService";
 import { RoomError } from "./roomError";
 import { getSupabaseAdmin } from "./supabaseAdmin";
 
@@ -134,7 +136,14 @@ export async function sendFriendRequest(userId: string, toUserId: string): Promi
     }
     throw new RoomError("Could not send the friend request.", 500, error.message);
   }
-  return data as FriendRequestResult;
+  const result = data as FriendRequestResult;
+  if (result === "requested") {
+    queuePush(toUserId, "friends", async () => friendRequestPayload(await displayNameOf(userId)));
+  } else if (result === "accepted") {
+    // They had already asked us, so this request said yes to theirs.
+    queuePush(toUserId, "friends", async () => friendAcceptedPayload(await displayNameOf(userId)));
+  }
+  return result;
 }
 
 /** Asks the player behind a friend code to be friends. */
@@ -159,14 +168,18 @@ export async function answerFriend(userId: string, friendId: string, action: Fri
   const supabase = getSupabaseAdmin();
 
   if (action === "accept") {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("friendships")
       .update({ status: "accepted", responded_at: new Date().toISOString() })
       .eq("requester_id", friendId)
       .eq("addressee_id", userId)
-      .eq("status", "pending");
+      .eq("status", "pending")
+      .select("requester_id");
     if (error) {
       throw new RoomError("Could not accept the request.", 500, error.message);
+    }
+    if (data && data.length > 0) {
+      queuePush(friendId, "friends", async () => friendAcceptedPayload(await displayNameOf(userId)));
     }
     return;
   }
