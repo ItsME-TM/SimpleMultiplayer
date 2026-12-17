@@ -8,6 +8,7 @@ import { EmoteBubble } from "@/components/room/EmoteBubble";
 import { Button } from "@/components/ui/Button";
 import { buyStoreItem, equipAvatar, equipCosmetic, useAuth } from "@/lib/client/auth";
 import type { Account } from "@/lib/store/account";
+import { formatCoinsFull } from "@/lib/format/coins";
 import {
   AVATARS,
   BADGES,
@@ -186,7 +187,7 @@ export function StoreView() {
         </div>
         {isSignedIn && (
           <p className="rounded-full bg-surface-raised px-4 py-2 text-lg font-bold text-warning">
-            🪙 {account ? account.coins : "…"}
+            🪙 {account ? formatCoinsFull(account.coins) : "…"}
           </p>
         )}
       </div>
