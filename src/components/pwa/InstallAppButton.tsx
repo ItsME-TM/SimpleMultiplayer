@@ -14,7 +14,7 @@ export function InstallAppButton({ className }: { className: string }) {
   }
   return (
     <button type="button" className={className} aria-label="Install app" onClick={() => void promptInstall()}>
-      📲<span className="hidden sm:inline"> Install</span>
+      📲<span className="hidden sm:inline">Install</span>
     </button>
   );
 }

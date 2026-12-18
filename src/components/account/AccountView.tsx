@@ -9,6 +9,7 @@ import { TextInput } from "@/components/ui/TextInput";
 // un-comment it in src/lib/client/auth.ts, and un-comment the button below.
 import { setDisplayName, signInWithEmail, signOut, signUpWithEmail, useAuth } from "@/lib/client/auth";
 import { PLAYER_NAME_MAX_LENGTH } from "@/lib/rooms/types";
+import { formatCoinsFull } from "@/lib/format/coins";
 import {
   COINS_FOR_DRAW,
   COINS_FOR_WIN,
@@ -197,7 +198,7 @@ export function AccountView() {
         <p className="text-sm text-muted">Playing as {getAvatar(account?.avatar).name}</p>
         {worn.length > 0 && <p className="text-sm text-muted">Showing off: {worn.join(", ")}</p>}
       </div>
-      <p className="text-4xl font-extrabold text-warning">🪙 {account ? account.coins : "…"}</p>
+      <p className="text-4xl font-extrabold text-warning">🪙 {account ? formatCoinsFull(account.coins) : "…"}</p>
 
       <div className="w-full text-left">
         <DailyRewardCard />

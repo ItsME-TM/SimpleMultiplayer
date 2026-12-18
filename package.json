@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:push": "node --experimental-strip-types --test scripts/test-push.ts"
+    "test:push": "node --experimental-strip-types --test scripts/test-push.ts",
+    "test:coins": "node --experimental-strip-types --test scripts/test-format-coins.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

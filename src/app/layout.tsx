@@ -54,9 +54,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full flex flex-col font-sans">
         <SplashScreen />
-        <header className="mx-auto flex w-full max-w-4xl items-center justify-between px-4 py-3 sm:py-5">
-          <Link href="/" className="text-lg font-bold tracking-tight">
-            🎲 Simple <span className="text-accent">Multiplayer</span>
+        <header className="mx-auto flex w-full max-w-4xl items-center justify-between gap-2 px-4 py-3 sm:py-5">
+          {/* One line at every width: phones under 390px wide show only the die, phones show "Multiplayer", wider screens the full name. */}
+          <Link
+            href="/"
+            aria-label="Simple Multiplayer home"
+            className="flex min-w-0 items-center gap-1.5 text-base font-bold tracking-tight whitespace-nowrap sm:text-lg"
+          >
+            <span aria-hidden className="text-xl leading-none sm:text-lg">🎲</span>
+            <span aria-hidden className="hidden min-w-0 truncate min-[390px]:inline">
+              <span className="hidden sm:inline">Simple </span>
+              <span className="text-accent">Multiplayer</span>
+            </span>
           </Link>
           <HeaderAccount />
         </header>
