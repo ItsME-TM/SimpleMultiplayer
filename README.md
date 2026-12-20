@@ -72,10 +72,11 @@ Browser ──POST /api/rooms/...──▶ Next.js route ─▶ roomService ─�
   1.5s cooldown), are stored in `room_emotes`, and reach the opponent via Realtime.
 - **Cleanup:** rooms untouched for 24 hours are deleted when a new room is created.
 - **New on Steam:** the 🎮 button next to the logo opens `/new-games`, a list of popular games released on Steam in
-  the last 30 days, with a red badge counting games that are new since your last look. A daily job
-  (`GET /api/cron/steam-releases`) reads Steam's "popular new releases" search page (backup: Steam's New Releases list),
-  saves each game once in `steam_releases`, and deletes games released more than 30 days ago. The database also deletes
-  them every night on its own (pg_cron job `cleanup-steam-releases`).
+  the last 30 days, with a red badge counting games that are new since your last look. A daily GitHub
+  Action (`.github/workflows/steam-releases.yml`, script `scripts/steam-releases-job.ts`) reads Steam's "popular new
+  releases" search page (backup: Steam's New Releases list) and sends the games to the database function
+  `save_steam_releases`, which saves each game once in `steam_releases` and deletes games released more than 30 days
+  ago. No cron endpoint or pg_cron: a trigger on `steam_releases` also deletes old rows on every write.
 
 ## Project layout
 
@@ -114,7 +115,6 @@ sends a chat message, asks to be friends or accepts their request. On iPhone the
 Home Screen icon (Share → Add to Home Screen).
 
 **New on Steam (optional):** run [`supabase/migrations/20261220_steam_releases.sql`](supabase/migrations/20261220_steam_releases.sql)
-in the SQL Editor, add a long random `CRON_SECRET` to Vercel (Production) and redeploy. Vercel Cron then calls the daily
-job at 00:30 UTC (see `vercel.json`). The GitHub Actions workflow *New on Steam update* is a backup two hours later and
-has a *Run workflow* button to fill the list straight away; it needs two repository secrets, `SITE_URL` (the live
-address) and `CRON_SECRET` (the same value as in Vercel). Without them it skips itself.
+in the SQL Editor, then add two GitHub repository secrets, `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (Settings → Secrets
+and variables → Actions). The workflow *New on Steam update* runs every day at 00:30 UTC; its *Run workflow* button fills
+the list straight away. `npm run job:steam -- --dry-run` shows what it would save without touching the database.

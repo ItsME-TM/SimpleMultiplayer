@@ -1,35 +1,49 @@
-# Backup and manual trigger for the daily "New on Steam" update.
-# Vercel Cron (vercel.json) already calls the job every day; this runs two hours later as a backup,
-# and "Run workflow" on the Actions tab fills the list straight away.
+# Daily "New on Steam" update. No Vercel cron and no API endpoint: this Action scrapes Steam and writes
+# straight to the database through save_steam_releases, which also deletes games older than 30 days.
+# A trigger on steam_releases deletes old rows on every write too, so the table cleans itself.
+#
 # Needs two repository secrets (Settings > Secrets and variables > Actions):
-#   SITE_URL     the live site, like https://your-site.vercel.app (no slash at the end)
-#   CRON_SECRET  the same value as CRON_SECRET in Vercel
-# Without them the workflow says so and stops without failing.
+#   SUPABASE_URL         the project URL, like https://<ref>.supabase.co
+#   SUPABASE_SECRET_KEY  the secret (service_role) key
+# "Run workflow" on the Actions tab runs it straight away.
 name: New on Steam update
 
 on:
   schedule:
-    - cron: "30 2 * * *" # 02:30 UTC = 8:00 AM in Sri Lanka
+    - cron: "30 0 * * *" # every day at 00:30 UTC = 6:00 AM in Sri Lanka
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: read
+
+concurrency:
+  group: steam-releases
+  cancel-in-progress: false
 
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Call the daily job
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/steam-releases-job.ts
+            src/lib/steam/releases.ts
+            package.json
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Scrape Steam and save to the database
         env:
-          SITE_URL: ${{ secrets.SITE_URL }}
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: |
-          if [ -z "$SITE_URL" ] || [ -z "$CRON_SECRET" ]; then
-            echo "::notice::Add the SITE_URL and CRON_SECRET repository secrets to turn this on. Skipping."
-            exit 0
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SECRET_KEY" ]; then
+            echo "::error::Add the SUPABASE_URL and SUPABASE_SECRET_KEY repository secrets first."
+            exit 1
           fi
-          curl --fail-with-body --silent --show-error --max-time 90 \
-            --retry 2 --retry-delay 20 --retry-all-errors \
-            -H "Authorization: Bearer $CRON_SECRET" \
-            "${SITE_URL%/}/api/cron/steam-releases"
-          echo
+          node --experimental-strip-types scripts/steam-releases-job.ts

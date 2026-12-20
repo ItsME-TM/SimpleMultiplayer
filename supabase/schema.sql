@@ -858,7 +858,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.notification_settings TO service_
 
 -- ---------------------------------------------------------------------
 -- steam_releases: games released on Steam in the last 30 days, for the
--- "New on Steam" page. The daily job (GET /api/cron/steam-releases,
+-- "New on Steam" page. The daily GitHub Action (save_steam_releases,
 -- server secret key) adds and updates rows, one per Steam app id.
 -- Anyone may read it (it's public store data); only the server writes.
 -- ---------------------------------------------------------------------
@@ -895,9 +895,9 @@ CREATE POLICY "Anyone can read Steam releases"
 -- cleanup_old_steam_releases
 -- Purpose : Deletes games released more than 30 days ago and returns
 --           how many rows went. Touches nothing but steam_releases.
--- Runs    : at the end of every daily job, and on its own every night
---           via pg_cron (job 'cleanup-steam-releases'), so old rows go
---           even on a day the job can't reach Steam.
+-- Runs    : inside the database, with no cron job: the trigger below
+--           calls it after every write to steam_releases, and
+--           save_steam_releases calls it at the end of each daily run.
 -- ---------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.cleanup_old_steam_releases()
 RETURNS INTEGER
@@ -916,6 +916,101 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.cleanup_old_steam_releases() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.cleanup_old_steam_releases() TO service_role;
 
-CREATE EXTENSION IF NOT EXISTS pg_cron;
--- Every night at 00:40 UTC (6:10 AM in Sri Lanka). Scheduling the same job name again replaces it, so re-runs are safe.
-SELECT cron.schedule('cleanup-steam-releases', '40 0 * * *', 'SELECT public.cleanup_old_steam_releases()');
+-- Trigger: once per INSERT/UPDATE statement (not per row), old rows are
+-- removed, so the table never keeps games older than 30 days whoever writes.
+CREATE OR REPLACE FUNCTION public.steam_releases_after_write()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+    PERFORM public.cleanup_old_steam_releases();
+    RETURN NULL;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.steam_releases_after_write() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS steam_releases_cleanup ON public.steam_releases;
+CREATE TRIGGER steam_releases_cleanup
+    AFTER INSERT OR UPDATE ON public.steam_releases
+    FOR EACH STATEMENT
+    EXECUTE FUNCTION public.steam_releases_after_write();
+
+-- ---------------------------------------------------------------------
+-- save_steam_releases
+-- Purpose : The daily GitHub Action sends the games it scraped as one
+--           JSON array; this saves them in a single transaction (one row
+--           per Steam app id; name, picture, price and rank refresh,
+--           first_seen_at is kept), skips anything outside the last 30
+--           days, deletes rows older than 30 days, and returns
+--           {"saved": n, "deleted": n}.
+-- Called  : POST /rest/v1/rpc/save_steam_releases with the secret key
+--           (scripts/steam-releases-job.ts). Server role only.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.save_steam_releases(p_rows JSONB)
+RETURNS JSONB
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+DECLARE
+    saved   INTEGER := 0;
+    removed INTEGER := 0;
+BEGIN
+    IF p_rows IS NULL OR jsonb_typeof(p_rows) <> 'array' THEN
+        RAISE EXCEPTION 'save_steam_releases expects a JSON array';
+    END IF;
+
+    -- Old rows first, so the count is right (the trigger would otherwise delete them silently).
+    removed := public.cleanup_old_steam_releases();
+
+    INSERT INTO public.steam_releases AS s (
+        app_id, name, release_date, image_url, store_url, price_cents,
+        original_price_cents, discount_percent, is_free, popularity_rank, updated_at
+    )
+    SELECT DISTINCT ON (r.app_id)
+        r.app_id, left(r.name, 300), r.release_date, r.image_url, r.store_url, r.price_cents,
+        r.original_price_cents, COALESCE(r.discount_percent, 0), COALESCE(r.is_free, FALSE),
+        r.popularity_rank, NOW()
+    FROM jsonb_to_recordset(p_rows) AS r(
+        app_id BIGINT, name TEXT, release_date DATE, image_url TEXT, store_url TEXT,
+        price_cents INTEGER, original_price_cents INTEGER, discount_percent SMALLINT,
+        is_free BOOLEAN, popularity_rank INTEGER
+    )
+    WHERE r.app_id > 0
+      AND r.name IS NOT NULL AND r.name <> ''
+      AND r.store_url IS NOT NULL
+      AND r.release_date BETWEEN CURRENT_DATE - 30 AND CURRENT_DATE + 1
+    ORDER BY r.app_id, r.popularity_rank NULLS LAST
+    ON CONFLICT (app_id) DO UPDATE SET
+        name                 = EXCLUDED.name,
+        release_date         = EXCLUDED.release_date,
+        image_url            = EXCLUDED.image_url,
+        store_url            = EXCLUDED.store_url,
+        price_cents          = EXCLUDED.price_cents,
+        original_price_cents = EXCLUDED.original_price_cents,
+        discount_percent     = EXCLUDED.discount_percent,
+        is_free              = EXCLUDED.is_free,
+        popularity_rank      = EXCLUDED.popularity_rank,
+        updated_at           = NOW();
+    GET DIAGNOSTICS saved = ROW_COUNT;
+    RETURN jsonb_build_object('saved', saved, 'deleted', removed);
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.save_steam_releases(JSONB) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.save_steam_releases(JSONB) TO service_role;
+
+-- No cron job: if an earlier version of this file scheduled one, remove it.
+DO $$
+DECLARE
+    found BOOLEAN := FALSE;
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN
+        EXECUTE 'SELECT EXISTS (SELECT 1 FROM cron.job WHERE jobname = ''cleanup-steam-releases'')' INTO found;
+        IF found THEN
+            EXECUTE 'SELECT cron.unschedule(''cleanup-steam-releases'')';
+        END IF;
+    END IF;
+END;
+$$;
