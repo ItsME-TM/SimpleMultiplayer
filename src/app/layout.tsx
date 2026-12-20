@@ -7,6 +7,7 @@ import { ChatToasts } from "@/components/friends/ChatToasts";
 import { InviteToasts } from "@/components/friends/InviteToasts";
 import { EARLY_INSTALL_SCRIPT } from "@/components/pwa/earlyInstallScript";
 import { PwaSetup } from "@/components/pwa/PwaSetup";
+import { NewGamesButton } from "@/components/steam/NewGamesButton";
 import { SplashScreen } from "@/components/splash/SplashScreen";
 import { SPLASH_HEAD_SCRIPT } from "@/lib/splash";
 import { appleStartupImages } from "@/lib/splashDevices";
@@ -56,17 +57,21 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <SplashScreen />
         <header className="mx-auto flex w-full max-w-4xl items-center justify-between gap-2 px-4 py-3 sm:py-5">
           {/* One line at every width: phones under 390px wide show only the die, phones show "Multiplayer", wider screens the full name. */}
-          <Link
-            href="/"
-            aria-label="Simple Multiplayer home"
-            className="flex min-w-0 items-center gap-1.5 text-base font-bold tracking-tight whitespace-nowrap sm:text-lg"
-          >
-            <span aria-hidden className="text-xl leading-none sm:text-lg">🎲</span>
-            <span aria-hidden className="hidden min-w-0 truncate min-[390px]:inline">
-              <span className="hidden sm:inline">Simple </span>
-              <span className="text-accent">Multiplayer</span>
-            </span>
-          </Link>
+          {/* Top-left corner: the logo, then the New on Steam button with its count of new games. */}
+          <div className="flex min-w-0 items-center gap-0.5 sm:gap-2">
+            <Link
+              href="/"
+              aria-label="Simple Multiplayer home"
+              className="flex min-w-0 items-center gap-1.5 text-base font-bold tracking-tight whitespace-nowrap sm:text-lg"
+            >
+              <span aria-hidden className="text-xl leading-none sm:text-lg">🎲</span>
+              <span aria-hidden className="hidden min-w-0 truncate min-[390px]:inline">
+                <span className="hidden sm:inline">Simple </span>
+                <span className="text-accent">Multiplayer</span>
+              </span>
+            </Link>
+            <NewGamesButton />
+          </div>
           <HeaderAccount />
         </header>
         <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 pb-10 sm:pb-12">{children}</main>
