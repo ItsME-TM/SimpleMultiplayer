@@ -1,0 +1,49 @@
+# Daily "New on Steam" update. No Vercel cron and no API endpoint: this Action scrapes Steam and writes
+# straight to the database through save_steam_releases, which also deletes games older than 30 days.
+# A trigger on steam_releases deletes old rows on every write too, so the table cleans itself.
+#
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   SUPABASE_URL         the project URL, like https://<ref>.supabase.co
+#   SUPABASE_SECRET_KEY  the secret (service_role) key
+# "Run workflow" on the Actions tab runs it straight away.
+name: New on Steam update
+
+on:
+  schedule:
+    - cron: "30 0 * * *" # every day at 00:30 UTC = 6:00 AM in Sri Lanka
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: steam-releases
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/steam-releases-job.ts
+            src/lib/steam/releases.ts
+            package.json
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Scrape Steam and save to the database
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SECRET_KEY" ]; then
+            echo "::error::Add the SUPABASE_URL and SUPABASE_SECRET_KEY repository secrets first."
+            exit 1
+          fi
+          node --experimental-strip-types scripts/steam-releases-job.ts

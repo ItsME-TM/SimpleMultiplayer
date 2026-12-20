@@ -71,6 +71,12 @@ Browser ──POST /api/rooms/...──▶ Next.js route ─▶ roomService ─�
   `buy_item()` SQL function. Emotes go through `POST /api/rooms/:code/emote` (checks the seat, ownership and a
   1.5s cooldown), are stored in `room_emotes`, and reach the opponent via Realtime.
 - **Cleanup:** rooms untouched for 24 hours are deleted when a new room is created.
+- **New on Steam:** the 🎮 button next to the logo opens `/new-games`, a list of popular games released on Steam in
+  the last 30 days, with a red badge counting games that are new since your last look. A daily GitHub
+  Action (`.github/workflows/steam-releases.yml`, script `scripts/steam-releases-job.ts`) reads Steam's "popular new
+  releases" search page (backup: Steam's New Releases list) and sends the games to the database function
+  `save_steam_releases`, which saves each game once in `steam_releases` and deletes games released more than 30 days
+  ago. No cron endpoint or pg_cron: a trigger on `steam_releases` also deletes old rows on every write.
 
 ## Project layout
 
@@ -107,3 +113,8 @@ the code that needs it (each file can be run more than once safely).
 like), then redeploy. Players turn notifications on in *Account*. They get one when a friend invites them to a room,
 sends a chat message, asks to be friends or accepts their request. On iPhone they only work in the app opened from the
 Home Screen icon (Share → Add to Home Screen).
+
+**New on Steam (optional):** run [`supabase/migrations/20261220_steam_releases.sql`](supabase/migrations/20261220_steam_releases.sql)
+in the SQL Editor, then add two GitHub repository secrets, `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (Settings → Secrets
+and variables → Actions). The workflow *New on Steam update* runs every day at 00:30 UTC; its *Run workflow* button fills
+the list straight away. `npm run job:steam -- --dry-run` shows what it would save without touching the database.
