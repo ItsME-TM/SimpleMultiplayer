@@ -50,6 +50,9 @@ export type Seat = number;
 
 export type ResultStatus = "ongoing" | "win" | "draw";
 
+/** How a player lost without the game reaching its own end. */
+export type ForfeitKind = "resigned" | "timed-out" | "left";
+
 export interface GameResult {
   status: ResultStatus;
   /** The winner, or the first winner of a winning team. */
@@ -58,6 +61,8 @@ export interface GameResult {
   winnerSeats?: Seat[];
   /** Name of the winning team, e.g. "The town". */
   winnerLabel?: string;
+  /** Set when the game ended because a player gave up, stopped moving or left. */
+  forfeit?: { seat: Seat; kind: ForfeitKind };
 }
 
 /** Running score of the games played in a row by the same seats (kept across rematches). */

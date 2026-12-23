@@ -85,7 +85,7 @@ Browser ──POST /api/rooms/...──▶ Next.js route ─▶ roomService ─�
 | `supabase/schema.sql` | Tables, RLS, save function, realtime publication |
 | `src/lib/games/` | Pure game engines + catalog + status text |
 | `src/lib/server/` | Room service (business logic), Supabase admin client, route helpers |
-| `src/app/api/rooms/` | Thin API routes: create / join / move / rematch / private / emote |
+| `src/app/api/rooms/` | Thin API routes: create / join / move / rematch / private / emote / resign / claim / leave |
 | `supabase/migrations/` | Changes for an existing database, run in date order |
 | `src/app/api/me`, `src/app/api/store/` | Account (coins, avatar, name) and store purchases |
 | `src/app/api/leaderboard`, `src/app/api/daily`, `src/app/api/friends` | Rankings, daily reward, friends |

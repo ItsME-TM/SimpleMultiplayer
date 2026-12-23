@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BoardFeedback } from "@/components/games/BoardFeedback";
 import { haptic } from "@/components/games/feedback";
@@ -13,8 +14,19 @@ import { usePrivateView } from "@/hooks/usePrivateView";
 import { useRoom } from "@/hooks/useRoom";
 import { useRoomEmotes } from "@/hooks/useRoomEmotes";
 import { refreshAccount, useAuth } from "@/lib/client/auth";
-import { joinRoom, requestRematch, returnToLobby, sendEmote, sendMove, startGame } from "@/lib/client/roomsApi";
+import {
+  claimTimeoutWin,
+  joinRoom,
+  leaveRoom,
+  requestRematch,
+  resignGame,
+  returnToLobby,
+  sendEmote,
+  sendMove,
+  startGame,
+} from "@/lib/client/roomsApi";
 import { getGameInfo, maxPlayersOf, minPlayersOf } from "@/lib/games/catalog";
+import { canForfeit } from "@/lib/games/forfeit";
 import { shownSeries, winnersOf } from "@/lib/games/shared";
 import { getStatusMessage, type StatusTone } from "@/lib/games/status";
 import type { BaseGameState, Seat } from "@/lib/games/types";
@@ -30,6 +42,7 @@ import { PlayersBar } from "./PlayersBar";
 import { RoomFriendsPanel } from "./RoomFriendsPanel";
 import { RoomCodeChip } from "./RoomCodeChip";
 import { SharePanel } from "./SharePanel";
+import { TimeoutClaim } from "./TimeoutClaim";
 
 const STATUS_TONE_CLASS: Record<StatusTone, string> = {
   neutral: "text-ink",
@@ -160,6 +173,10 @@ export function RoomView({ code }: { code: string }) {
   const [celebrateKey, setCelebrateKey] = useState<number | null>(null);
   // "End game" needs a second tap so a stray touch can't stop everyone's game.
   const [confirmEndVersion, setConfirmEndVersion] = useState<number | null>(null);
+  // Giving up and leaving need a second tap too.
+  const [confirmResignVersion, setConfirmResignVersion] = useState<number | null>(null);
+  const [confirmLeaveVersion, setConfirmLeaveVersion] = useState<number | null>(null);
+  const router = useRouter();
   const isSeated = Boolean(room && player && room.players.some((roomPlayer) => roomPlayer.id === player.id));
   const needsPrivateView = Boolean(
     room && isSeated && room.game_type && room.status !== "lobby" && getGameInfo(room.game_type).hasPrivateView,
@@ -209,6 +226,21 @@ export function RoomView({ code }: { code: string }) {
       return;
     }
     void runAction(() => action(player));
+  }
+
+  async function leave() {
+    if (!player) {
+      return;
+    }
+    setIsSending(true);
+    setActionError(null);
+    try {
+      await leaveRoom(code, player);
+      router.push("/");
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "Something went wrong.");
+      setIsSending(false);
+    }
   }
 
   if (loadError) {
@@ -269,6 +301,14 @@ export function RoomView({ code }: { code: string }) {
   const canStartEarly =
     room.status === "waiting" && gameInfo !== null && isMember && room.players.length >= minPlayersOf(gameInfo);
   const isConfirmingEnd = confirmEndVersion === room.version;
+  const isConfirmingResign = confirmResignVersion === room.version;
+  const isConfirmingLeave = confirmLeaveVersion === room.version;
+  const isTwoPlayerGame = canForfeit(room.players.length);
+  // A seated player who left can't play a rematch, so the room picks another game instead.
+  const seatLeft = room.players.find((seated) => !members.some((member) => member.id === seated.id));
+  const opponentName = mySeat !== null ? (room.players[mySeat === 0 ? 1 : 0]?.name ?? "Your opponent") : "";
+  const leavingGivesUp = room.status === "playing" && !isSpectator && isTwoPlayerGame;
+  const leavingEndsGame = room.status === "playing" && !isSpectator && !isTwoPlayerGame;
 
   // Signed-in players can invite friends and add the people they play with.
   const friendsPanel =
@@ -459,9 +499,13 @@ export function RoomView({ code }: { code: string }) {
             </p>
           )}
 
+          {room.status === "finished" && seatLeft && (
+            <p className="text-center text-xs text-muted">{seatLeft.name} left the room, so pick another game to play on.</p>
+          )}
+
           {room.status === "finished" && isMember && (
             <div className="flex flex-wrap justify-center gap-2">
-              {!isSpectator && (
+              {!isSpectator && !seatLeft && (
                 <Button disabled={isSending} onClick={() => withPlayer((credentials) => requestRematch(code, credentials))}>
                   Rematch 🔁
                 </Button>
@@ -476,22 +520,50 @@ export function RoomView({ code }: { code: string }) {
             </div>
           )}
 
+          {room.status === "playing" && mySeat !== null && (
+            <TimeoutClaim
+              room={room as Room<BaseGameState>}
+              mySeat={mySeat}
+              isSending={isSending}
+              onClaim={() => withPlayer((credentials) => claimTimeoutWin(code, credentials))}
+            />
+          )}
+
           {room.status === "playing" && !isSpectator && (
-            <button
-              type="button"
-              disabled={isSending}
-              onClick={() => {
-                if (isConfirmingEnd) {
-                  setConfirmEndVersion(null);
-                  withPlayer((credentials) => returnToLobby(code, credentials));
-                } else {
-                  setConfirmEndVersion(room.version);
-                }
-              }}
-              className={`mx-auto text-xs underline ${isConfirmingEnd ? "font-semibold text-danger" : "text-muted"}`}
-            >
-              {isConfirmingEnd ? "Tap again to end this game for everyone" : "End game and pick another"}
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+              {isTwoPlayerGame && (
+                <button
+                  type="button"
+                  disabled={isSending}
+                  onClick={() => {
+                    if (isConfirmingResign) {
+                      setConfirmResignVersion(null);
+                      withPlayer((credentials) => resignGame(code, credentials));
+                    } else {
+                      setConfirmResignVersion(room.version);
+                    }
+                  }}
+                  className={`text-xs underline ${isConfirmingResign ? "font-semibold text-danger" : "text-muted"}`}
+                >
+                  {isConfirmingResign ? `Tap again to give up (${opponentName} wins)` : "Give up 🏳️"}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={isSending}
+                onClick={() => {
+                  if (isConfirmingEnd) {
+                    setConfirmEndVersion(null);
+                    withPlayer((credentials) => returnToLobby(code, credentials));
+                  } else {
+                    setConfirmEndVersion(room.version);
+                  }
+                }}
+                className={`text-xs underline ${isConfirmingEnd ? "font-semibold text-danger" : "text-muted"}`}
+              >
+                {isConfirmingEnd ? "Tap again to end this game for everyone" : "End game and pick another"}
+              </button>
+            </div>
           )}
         </Panel>
       )}
@@ -506,6 +578,30 @@ export function RoomView({ code }: { code: string }) {
         <p role="alert" className="text-center text-sm text-danger">
           {actionError}
         </p>
+      )}
+
+      {isMember && (
+        <button
+          type="button"
+          disabled={isSending}
+          onClick={() => {
+            if (isConfirmingLeave) {
+              setConfirmLeaveVersion(null);
+              void leave();
+            } else {
+              setConfirmLeaveVersion(room.version);
+            }
+          }}
+          className={`mx-auto text-xs underline ${isConfirmingLeave ? "font-semibold text-danger" : "text-muted"}`}
+        >
+          {isConfirmingLeave
+            ? leavingGivesUp
+              ? `Tap again to leave (${opponentName} wins this game)`
+              : leavingEndsGame
+                ? "Tap again to leave (this ends the game for everyone)"
+                : "Tap again to leave the room"
+            : "Leave room 🚪"}
+        </button>
       )}
     </div>
   );

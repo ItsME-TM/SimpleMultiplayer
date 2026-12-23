@@ -72,6 +72,21 @@ export async function sendMove(code: string, player: PlayerCredentials, move: un
   return { room: data.room, view: data.view ?? null };
 }
 
+/** Gives up a two-player game; the other player wins. */
+export function resignGame(code: string, player: PlayerCredentials): Promise<Room> {
+  return postRoomAction(roomPath(code, "resign"), { player });
+}
+
+/** Claims the win when the other player hasn't moved for a while. */
+export function claimTimeoutWin(code: string, player: PlayerCredentials): Promise<Room> {
+  return postRoomAction(roomPath(code, "claim"), { player });
+}
+
+/** Leaves the room for good (giving up a two-player game that is still running). */
+export function leaveRoom(code: string, player: PlayerCredentials): Promise<Room> {
+  return postRoomAction(roomPath(code, "leave"), { player });
+}
+
 export function requestRematch(code: string, player: PlayerCredentials): Promise<Room> {
   return postRoomAction(roomPath(code, "rematch"), { player });
 }

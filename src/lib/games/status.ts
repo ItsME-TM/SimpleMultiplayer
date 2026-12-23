@@ -5,6 +5,7 @@ import type { NumberDuelState } from "./numberDuel";
 import type { RockPaperScissorsState } from "./rockPaperScissors";
 import type { UniquePickState } from "./uniquePick";
 import { sheetTotal, type YachtSheet } from "./yachtDice";
+import { describeForfeit } from "./forfeit";
 import { winnersOf } from "./shared";
 import type { BaseGameState, Seat } from "./types";
 import type { Room } from "@/lib/rooms/types";
@@ -149,6 +150,11 @@ export function describeEnding(room: Room<BaseGameState>, mySeat: Seat | null = 
     return null;
   }
   const state = room.state as BaseGameState & Record<string, unknown>;
+  const { forfeit } = room.state.result;
+  if (forfeit) {
+    const name = forfeit.seat === mySeat ? "You" : (room.players[forfeit.seat]?.name ?? "Your opponent");
+    return describeForfeit(forfeit.kind, name);
+  }
   switch (room.game_type) {
     case "chess": {
       const reason = state.endReason as ChessEndReason | null;
