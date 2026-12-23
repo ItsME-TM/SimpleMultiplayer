@@ -10,6 +10,7 @@
     "test:push": "node --experimental-strip-types --test scripts/test-push.ts",
     "test:coins": "node --experimental-strip-types --test scripts/test-format-coins.ts",
     "test:steam": "node --experimental-strip-types --test scripts/test-steam-releases.ts",
+    "test:forfeit": "node --experimental-strip-types --test scripts/test-forfeit.ts",
     "job:steam": "node --experimental-strip-types scripts/steam-releases-job.ts"
   },
   "dependencies": {

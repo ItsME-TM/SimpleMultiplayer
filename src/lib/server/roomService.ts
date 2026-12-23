@@ -3,8 +3,9 @@ import { after } from "next/server";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { getGameInfo, maxPlayersOf, minPlayersOf } from "@/lib/games/catalog";
 import { getGameEngine } from "@/lib/games/engines";
+import { canForfeit, checkTimeoutClaim, forfeitedState } from "@/lib/games/forfeit";
 import { ongoingResult, seriesWithResult, winnersOf } from "@/lib/games/shared";
-import type { BaseGameState, GameType, Seat } from "@/lib/games/types";
+import type { BaseGameState, ForfeitKind, GameType, Seat } from "@/lib/games/types";
 import {
   MAX_ROOM_MEMBERS,
   normalizeRoomCode,
@@ -342,6 +343,33 @@ function ratingPlacesFor(loaded: LoadedRoom, nextState: BaseGameState): RatingPl
   }));
 }
 
+/**
+ * Coins for a game won by forfeit. Only when every seat is a different signed-in account, so
+ * nobody can earn coins by giving up from a guest window of their own.
+ */
+function forfeitAwardsFor(loaded: LoadedRoom, nextState: BaseGameState): CoinAward[] {
+  const playerUsers = playerUsersOf(loaded.privateData);
+  const seatUsers = loaded.room.players.map((roomPlayer) => playerUsers[roomPlayer.id] ?? null);
+  const allSignedIn = seatUsers.every((userId) => userId !== null) && new Set(seatUsers).size === seatUsers.length;
+  return allSignedIn ? coinAwardsFor(loaded, nextState) : [];
+}
+
+/** The update that ends a running two-player game with `loserSeat` losing by forfeit. */
+function forfeitUpdate(loaded: LoadedRoom, loserSeat: Seat, kind: ForfeitKind): RoomUpdate {
+  const state = forfeitedState(loaded.room.state, loserSeat, kind);
+  return {
+    ...unchanged(loaded),
+    status: "finished",
+    state,
+    awards: forfeitAwardsFor(loaded, state),
+    ratingPlaces: ratingPlacesFor(loaded, state),
+  };
+}
+
+function withoutKey(record: Record<string, string>, key: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(record).filter(([entryKey]) => entryKey !== key));
+}
+
 /** A fresh game for these seats. */
 function newGame(gameType: GameType, startingSeat: Seat, playerCount: number) {
   return getGameEngine(gameType).createInitialState(startingSeat, playerCount);
@@ -599,6 +627,11 @@ export async function startRematch(code: string, player: PlayerCredentials): Pro
       // Another player already started the rematch - nothing to do.
       return null;
     }
+    const members = roomMembers(room);
+    const gone = room.players.find((seated) => !members.some((member) => member.id === seated.id));
+    if (gone) {
+      throw new RoomError(`${gone.name} left the room. Pick another game instead.`, 409);
+    }
 
     // Pass the first move round the table so everyone gets a fair share of openings.
     const playerCount = room.players.length;
@@ -734,4 +767,78 @@ export async function inviteFriend(
   queuePush(friendId, "invites", () =>
     invitePayload(player.name, room.code, gameType ? getGameInfo(gameType).name : null),
   );
+}
+
+/**
+ * Gives up the current game. In a two-player game the other player wins (and it counts for the
+ * leaderboard like any win). Bigger games have no single winner to hand it to, so players end
+ * those with "End game" instead.
+ */
+export async function resignGame(code: string, player: PlayerCredentials): Promise<Room<BaseGameState>> {
+  return updateRoomWithRetry(code, (loaded) => {
+    const { room } = loaded;
+    const seat = requireSeat(loaded, player);
+    if (room.status === "finished") {
+      return null; // Already over (the other player may have just won).
+    }
+    if (room.status !== "playing") {
+      throw new RoomError("No game is running.", 409);
+    }
+    if (!canForfeit(room.players.length)) {
+      throw new RoomError("Giving up only works in two-player games. End the game instead.", 409);
+    }
+    return forfeitUpdate(loaded, seat, "resigned");
+  });
+}
+
+/** Claims the win when the other player hasn't moved for a while (see TIMEOUT_MS). */
+export async function claimTimeoutWin(code: string, player: PlayerCredentials): Promise<Room<BaseGameState>> {
+  return updateRoomWithRetry(code, (loaded) => {
+    const { room } = loaded;
+    const seat = requireSeat(loaded, player);
+    if (room.status !== "playing") {
+      throw new RoomError("No game is running.", 409);
+    }
+    const check = checkTimeoutClaim(room.state, seat, room.players.length, Date.parse(room.updated_at), Date.now());
+    if (!check.ok) {
+      throw new RoomError(check.error, 409);
+    }
+    return forfeitUpdate(loaded, check.loserSeat, "timed-out");
+  });
+}
+
+/**
+ * Leaves the room for good. Leaving a running two-player game gives the other player the win;
+ * leaving a bigger game ends it for everyone, the same as "End game". Whoever is next in the
+ * room becomes its host.
+ */
+export async function leaveRoom(code: string, player: PlayerCredentials): Promise<Room<BaseGameState>> {
+  return updateRoomWithRetry(code, (loaded) => {
+    const { room, privateData } = loaded;
+    requireMember(loaded, player);
+    const seat = room.players.findIndex((seated) => seated.id === player.id);
+
+    let update = unchanged(loaded);
+    if (room.status === "playing" && seat !== -1) {
+      update = canForfeit(room.players.length)
+        ? forfeitUpdate(loaded, seat, "left")
+        : { ...update, status: "lobby", players: [], state: lobbyState(), secret: {} };
+    } else if (room.status === "waiting" && seat !== -1) {
+      update = { ...update, players: room.players.filter((seated) => seated.id !== player.id) };
+    }
+
+    const members = roomMembers(room).filter((member) => member.id !== player.id);
+    update = {
+      ...update,
+      members,
+      playerTokens: withoutKey(privateData.player_tokens, player.id),
+      playerUsers: withoutKey(playerUsersOf(privateData), player.id),
+    };
+
+    if (members.length === 0) {
+      // Nobody left: clear the seats too, so the empty room never shows old players as members.
+      update = { ...update, status: "lobby", players: [], state: lobbyState(), secret: {} };
+    }
+    return update;
+  });
 }
