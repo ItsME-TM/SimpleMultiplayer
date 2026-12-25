@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { getGameInfo, maxPlayersOf, minPlayersOf } from "@/lib/games/catalog";
 import { getGameEngine } from "@/lib/games/engines";
-import { canForfeit, checkTimeoutClaim, forfeitedState } from "@/lib/games/forfeit";
+import { canEndWithoutResult, canForfeit, checkTimeoutClaim, forfeitedState } from "@/lib/games/forfeit";
 import { ongoingResult, seriesWithResult, winnersOf } from "@/lib/games/shared";
 import type { BaseGameState, ForfeitKind, GameType, Seat } from "@/lib/games/types";
 import {
@@ -318,6 +318,13 @@ function coinAwardsFor(loaded: LoadedRoom, nextState: BaseGameState): CoinAward[
   return signedInUsers.map((userId) => ({ user_id: userId, amount: COINS_FOR_DRAW, reason: "draw" as const }));
 }
 
+/** A game is ranked when every seat is a different signed-in account. */
+function isRankedRoom(loaded: LoadedRoom): boolean {
+  const playerUsers = playerUsersOf(loaded.privateData);
+  const seatUsers = loaded.room.players.map((roomPlayer) => playerUsers[roomPlayer.id] ?? null);
+  return seatUsers.length >= 2 && seatUsers.every((userId) => userId !== null) && new Set(seatUsers).size === seatUsers.length;
+}
+
 /**
  * Ranked places for the move that just ended a game, or null when the game is unranked.
  * A game is ranked only when every seat is a different signed-in account, so nobody can
@@ -330,15 +337,14 @@ function ratingPlacesFor(loaded: LoadedRoom, nextState: BaseGameState): RatingPl
     return null;
   }
 
-  const playerUsers = playerUsersOf(loaded.privateData);
-  const seatUsers = room.players.map((roomPlayer) => playerUsers[roomPlayer.id] ?? null);
-  if (seatUsers.length < 2 || seatUsers.some((userId) => userId === null) || new Set(seatUsers).size !== seatUsers.length) {
+  if (!isRankedRoom(loaded)) {
     return null;
   }
 
+  const playerUsers = playerUsersOf(loaded.privateData);
   const winners = new Set(winnersOf(nextState.result));
-  return seatUsers.map((userId, seat) => ({
-    user_id: userId as string,
+  return room.players.map((roomPlayer, seat) => ({
+    user_id: playerUsers[roomPlayer.id],
     place: winners.size === 0 || winners.has(seat) ? 1 : 2,
   }));
 }
@@ -348,10 +354,7 @@ function ratingPlacesFor(loaded: LoadedRoom, nextState: BaseGameState): RatingPl
  * nobody can earn coins by giving up from a guest window of their own.
  */
 function forfeitAwardsFor(loaded: LoadedRoom, nextState: BaseGameState): CoinAward[] {
-  const playerUsers = playerUsersOf(loaded.privateData);
-  const seatUsers = loaded.room.players.map((roomPlayer) => playerUsers[roomPlayer.id] ?? null);
-  const allSignedIn = seatUsers.every((userId) => userId !== null) && new Set(seatUsers).size === seatUsers.length;
-  return allSignedIn ? coinAwardsFor(loaded, nextState) : [];
+  return isRankedRoom(loaded) ? coinAwardsFor(loaded, nextState) : [];
 }
 
 /** The update that ends a running two-player game with `loserSeat` losing by forfeit. */
@@ -556,7 +559,10 @@ export async function startGame(
   });
 }
 
-/** Ends the current game (or a finished one) and takes everyone back to the lobby to pick the next game. */
+/**
+ * Ends the current game (or a finished one) and takes everyone back to the lobby to pick the next game.
+ * A running ranked two-player game can't be ended this way: see canEndWithoutResult.
+ */
 export async function returnToLobby(code: string, player: PlayerCredentials): Promise<Room<BaseGameState>> {
   return updateRoomWithRetry(code, (loaded) => {
     const { room } = loaded;
@@ -567,6 +573,9 @@ export async function returnToLobby(code: string, player: PlayerCredentials): Pr
     }
     if (room.status === "playing" && seat === null) {
       throw new RoomError("Only players in this game can end it.", 403);
+    }
+    if (room.status === "playing" && !canEndWithoutResult(room.state, room.players.length, isRankedRoom(loaded))) {
+      throw new RoomError("This game counts for the leaderboard, so it needs a result. Give up instead, or claim the win if your friend stops moving.", 409);
     }
 
     return { ...unchanged(loaded), status: "lobby", players: [], state: lobbyState(), secret: {} };

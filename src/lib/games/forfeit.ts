@@ -42,6 +42,16 @@ export function canForfeit(playerCount: number): boolean {
   return playerCount === 2;
 }
 
+/**
+ * Whether a running game may be stopped without a result. A ranked two-player game may not, or a
+ * player about to lose could end it and keep their rating. They give up instead, and a player whose
+ * friend stopped moving claims the win. Games that can't tell who is holding them up can still be
+ * ended, because there the win can't be claimed.
+ */
+export function canEndWithoutResult(state: BaseGameState, playerCount: number, isRanked: boolean): boolean {
+  return !isRanked || !canForfeit(playerCount) || state.result.status !== "ongoing" || seatsWaitedOn(state, playerCount) === null;
+}
+
 /** The finished state of a two-player game that `loserSeat` lost by forfeit. */
 export function forfeitedState<TState extends BaseGameState>(state: TState, loserSeat: Seat, kind: ForfeitKind): TState {
   const winnerSeat: Seat = loserSeat === 0 ? 1 : 0;
