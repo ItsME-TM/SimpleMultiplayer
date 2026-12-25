@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  canEndWithoutResult,
   canForfeit,
   checkTimeoutClaim,
   describeForfeit,
@@ -93,4 +94,12 @@ test("game-over lines read naturally", () => {
   assert.equal(describeForfeit("resigned", "You"), "You gave up.");
   assert.equal(describeForfeit("left", "Sam"), "Sam left the room.");
   assert.equal(describeForfeit("timed-out", "Sam"), "Sam stopped moving for 3 minutes, so the win was claimed.");
+});
+
+test("a ranked two-player game can't be stopped without a result", () => {
+  assert.equal(canEndWithoutResult(turnGame(0), 2, true), false);
+  assert.equal(canEndWithoutResult(pickGame([true, false]), 2, true), false);
+  assert.equal(canEndWithoutResult(turnGame(0), 2, false), true, "guests can stop any time");
+  assert.equal(canEndWithoutResult(turnGame(0), 4, true), true, "bigger games have no single winner");
+  assert.equal(canEndWithoutResult(turnGame(null), 2, true), true, "nobody could claim the win here");
 });
