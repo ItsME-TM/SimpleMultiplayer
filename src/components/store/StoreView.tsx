@@ -6,11 +6,11 @@ import { AvatarBadge } from "@/components/account/AvatarBadge";
 import { PlayerName } from "@/components/account/PlayerName";
 import { EmoteBubble } from "@/components/room/EmoteBubble";
 import { Button } from "@/components/ui/Button";
+import { Toast } from "@/components/ui/Toast";
 import { buyStoreItem, equipAvatar, equipCosmetic, useAuth } from "@/lib/client/auth";
 import type { Account } from "@/lib/store/account";
 import { formatCoinsFull } from "@/lib/format/coins";
 import {
-import { Toast } from "@/components/ui/Toast";
   AVATARS,
   BADGES,
   EMOTES,

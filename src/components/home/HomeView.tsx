@@ -8,6 +8,7 @@ import { DailyRewardCard } from "@/components/account/DailyRewardCard";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { TextInput } from "@/components/ui/TextInput";
+import { Toast } from "@/components/ui/Toast";
 import { usePlayer } from "@/hooks/usePlayer";
 import { createRoom } from "@/lib/client/roomsApi";
 import {
@@ -21,7 +22,6 @@ import {
 } from "@/lib/games/catalog";
 import type { GameType } from "@/lib/games/types";
 import { MAX_ROOM_MEMBERS, normalizeRoomCode, PLAYER_NAME_MAX_LENGTH, ROOM_CODE_LENGTH } from "@/lib/rooms/types";
-import { Toast } from "@/components/ui/Toast";
 
 /** One-phone games. They run entirely in the browser (and offline), so they live on their own pages, not in rooms. */
 const PARTY_GAMES = [
