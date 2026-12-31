@@ -5,6 +5,12 @@ import { PUBLIC_PROFILE_COLUMNS, publicPlayerOf, requireProfile, type PublicProf
 import { displayNameOf, queuePush } from "./pushService";
 import { RoomError } from "./roomError";
 import { getSupabaseAdmin } from "./supabaseAdmin";
+import { takeSlot } from "./rateLimit";
+
+/** Friend requests one account may send per hour, and how often the same person can be notified. */
+const MAX_FRIEND_REQUESTS = 20;
+const FRIEND_REQUEST_WINDOW_MS = 60 * 60 * 1000;
+const FRIEND_PUSH_GAP_MS = 12 * 60 * 60 * 1000;
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FRIEND_CODE_PATTERN = /^[A-Z0-9]{8}$/;
@@ -125,6 +131,9 @@ export async function sendFriendRequest(userId: string, toUserId: string): Promi
     throw new RoomError("That's you! Add someone else.", 400);
   }
   await requireProfile(userId);
+  if (!takeSlot(`friend-request:${userId}`, MAX_FRIEND_REQUESTS, FRIEND_REQUEST_WINDOW_MS)) {
+    throw new RoomError("You've sent lots of friend requests. Wait a while, then try again.", 429);
+  }
 
   const { data, error } = await getSupabaseAdmin().rpc("send_friend_request", { p_from: userId, p_to: toUserId });
   if (error) {
@@ -137,7 +146,8 @@ export async function sendFriendRequest(userId: string, toUserId: string): Promi
     throw new RoomError("Could not send the friend request.", 500, error.message);
   }
   const result = data as FriendRequestResult;
-  if (result === "requested") {
+  // Asking, cancelling and asking again must not ring their phone every time.
+  if (result === "requested" && takeSlot(`friend-push:${userId}:${toUserId}`, 1, FRIEND_PUSH_GAP_MS)) {
     queuePush(toUserId, "friends", async () => friendRequestPayload(await displayNameOf(userId)));
   } else if (result === "accepted") {
     // They had already asked us, so this request said yes to theirs.
