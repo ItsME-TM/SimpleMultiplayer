@@ -72,6 +72,32 @@ export function isFinished(match: LocalMatch): boolean {
   return match.state.result.status !== "ongoing";
 }
 
+/** Tries per move to spot dice or shuffles: if replaying the same move ever gives a different result, luck was involved. */
+const LUCK_CHECKS = 3;
+
+function hasHiddenInfo(secret: unknown): boolean {
+  return typeof secret === "object" && secret !== null && Object.keys(secret).length > 0;
+}
+
+/**
+ * True when Undo must not go back past this move: it rolled dice (taking it back would let the
+ * player roll again until they like the result) or the game hides things (a card face, a gem, the
+ * word) that the move may have shown. Ordinary moves in open games stay undoable.
+ */
+function isFinalMove(engine: AnyEngine, match: LocalMatch, seat: Seat, move: unknown, played: BaseGameState): boolean {
+  if (hasHiddenInfo(match.secret)) {
+    return true;
+  }
+  const result = JSON.stringify(played);
+  for (let check = 0; check < LUCK_CHECKS; check++) {
+    const replay = engine.applyMove(match.state, match.secret, seat, move);
+    if (!replay.ok || JSON.stringify(replay.state) !== result) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Plays one move for the player whose turn it is. */
 export function applyLocalMove(match: LocalMatch, engine: AnyEngine, move: unknown): LocalMoveOutcome {
   const seat = currentSeat(match);
@@ -82,7 +108,9 @@ export function applyLocalMove(match: LocalMatch, engine: AnyEngine, move: unkno
   if (!outcome.ok) {
     return outcome;
   }
-  const history = [...match.history, { state: match.state, secret: match.secret }].slice(-UNDO_LIMIT);
+  const history = isFinalMove(engine, match, seat, move, outcome.state)
+    ? []
+    : [...match.history, { state: match.state, secret: match.secret }].slice(-UNDO_LIMIT);
   // Engines build a fresh state, so carry the match score over as the server does.
   const state = match.state.series ? { ...outcome.state, series: match.state.series } : outcome.state;
   return {

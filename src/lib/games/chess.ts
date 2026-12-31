@@ -316,19 +316,43 @@ function hasAnyLegalMove(position: ChessPosition, color: ChessColor): boolean {
   return false;
 }
 
-/** Neither side can possibly mate: bare kings, or a king with one bishop or knight against a bare king. */
+/**
+ * Neither side can possibly mate: bare kings, a king with one bishop or knight against a bare
+ * king, or only bishops left besides the kings and all on the same square color.
+ */
 function hasInsufficientMaterial(board: (ChessPiece | null)[]): boolean {
-  const others = board.filter((piece): piece is ChessPiece => piece !== null && kindOfPiece(piece) !== "K");
+  const others = board
+    .map((piece, cell) => ({ piece, cell }))
+    .filter((entry): entry is { piece: ChessPiece; cell: number } => entry.piece !== null && kindOfPiece(entry.piece) !== "K");
   if (others.length === 0) {
     return true;
   }
-  return others.length === 1 && (kindOfPiece(others[0]) === "B" || kindOfPiece(others[0]) === "N");
+  if (others.length === 1 && (kindOfPiece(others[0].piece) === "B" || kindOfPiece(others[0].piece) === "N")) {
+    return true;
+  }
+  const squareColor = (cell: number) => (Math.floor(cell / CHESS_SIZE) + (cell % CHESS_SIZE)) % 2;
+  return (
+    others.every(({ piece }) => kindOfPiece(piece) === "B") &&
+    others.every(({ cell }) => squareColor(cell) === squareColor(others[0].cell))
+  );
+}
+
+/** The en passant square, only when the side to move can really capture there (as the repetition rule counts it). */
+function usableEnPassant(position: ChessPosition, toMove: ChessColor): number | null {
+  const target = position.enPassant;
+  if (target === null) {
+    return null;
+  }
+  const canTake = position.board.some(
+    (piece, cell) => piece === `${toMove}P` && legalTargets(position, cell).includes(target),
+  );
+  return canTake ? target : null;
 }
 
 function positionKey(position: ChessPosition, toMove: ChessColor): string {
   const pieces = position.board.map((piece) => piece ?? "--").join("");
   const { wK, wQ, bK, bQ } = position.castling;
-  return `${pieces}|${toMove}|${+wK}${+wQ}${+bK}${+bQ}|${position.enPassant ?? "-"}`;
+  return `${pieces}|${toMove}|${+wK}${+wQ}${+bK}${+bQ}|${usableEnPassant(position, toMove) ?? "-"}`;
 }
 
 function startingBoard(): (ChessPiece | null)[] {

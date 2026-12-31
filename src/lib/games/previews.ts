@@ -257,9 +257,10 @@ const PREVIEWERS: Partial<Record<GameType, PreviewerLoader>> = {
       const nextRound = (outcome.state as typeof game).round !== game.round;
       if (nextRound) {
         // The last card of a round: the new deal is shuffled on the server. Show the card on the table.
+        // Nobody's turn until the server says who holds the 2♣ next, so it doesn't flash "your turn".
         const card = readIntegerField(move, "card", 0, 51) as number;
         return shown(
-          { ...game, trick: [...game.trick, { seat, card }], handSizes: replaceAt(game.handSizes, seat, myHand.length) },
+          { ...game, turnSeat: null, trick: [...game.trick, { seat, card }], handSizes: replaceAt(game.handSizes, seat, myHand.length) },
           { hand: myHand },
         );
       }

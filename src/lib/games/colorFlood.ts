@@ -59,11 +59,14 @@ export function allowedColors(playerColors: [number, number]): number[] {
   );
 }
 
-function canStillGrow(state: Pick<ColorFloodState, "colors" | "owners" | "playerColors">, seat: Seat): boolean {
-  const allowed = new Set(allowedColors(state.playerColors));
-  return state.owners.some(
-    (owner, cell) => owner === seat && neighbors(cell).some((n) => state.owners[n] === null && allowed.has(state.colors[n])),
-  );
+/**
+ * Whether the seat can ever take more of the board: its area touches an unowned cell. Which colors
+ * it may pick right now doesn't matter, because the opponent has to change color every turn, so a
+ * color that is blocked now is free again soon. (Checking only today's allowed colors ended games
+ * with most of the board still unclaimed.)
+ */
+function canStillGrow(state: Pick<ColorFloodState, "owners">, seat: Seat): boolean {
+  return state.owners.some((owner, cell) => owner === seat && neighbors(cell).some((n) => state.owners[n] === null));
 }
 
 function compareAreas(owners: (Seat | null)[]): GameResult {

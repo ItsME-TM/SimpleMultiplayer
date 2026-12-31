@@ -71,7 +71,7 @@ export function HeartsBoard({ room, mySeat, isSending, privateView, onMove }: Ga
       <div className="flex min-h-36 w-full max-w-xl flex-col items-center justify-center gap-2 rounded-2xl border border-line bg-emerald-950/40 p-3">
         {shownPlays.length === 0 ? (
           <p className="text-sm text-muted">
-            {room.status === "playing" ? `${seatName(room, mySeat, turnSeat)} lead${turnSeat === mySeat ? "" : "s"} the next trick.` : ""}
+            {room.status === "playing" && turnSeat !== null ? `${seatName(room, mySeat, turnSeat)} lead${turnSeat === mySeat ? "" : "s"} the next trick.` : ""}
           </p>
         ) : (
           <div className="flex flex-wrap justify-center gap-2">
@@ -101,7 +101,7 @@ export function HeartsBoard({ room, mySeat, isSending, privateView, onMove }: Ga
       {mySeat !== null && room.status === "playing" && (
         <div className="flex w-full flex-col items-center gap-2">
           <p className="text-xs font-semibold text-muted uppercase">
-            Your hand{myTurn ? " · your turn" : ` · ${seatName(room, mySeat, turnSeat)} to play`}
+            Your hand{myTurn ? " · your turn" : turnSeat === null ? " · dealing…" : ` · ${seatName(room, mySeat, turnSeat)} to play`}
           </p>
           <div className="flex max-w-xl flex-wrap justify-center gap-1.5">
             {hand.map((card) => {
