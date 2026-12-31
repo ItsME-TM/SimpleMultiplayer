@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { DailyRewardCard } from "@/components/account/DailyRewardCard";
 import { Button } from "@/components/ui/Button";
@@ -21,6 +21,7 @@ import {
 } from "@/lib/games/catalog";
 import type { GameType } from "@/lib/games/types";
 import { MAX_ROOM_MEMBERS, normalizeRoomCode, PLAYER_NAME_MAX_LENGTH, ROOM_CODE_LENGTH } from "@/lib/rooms/types";
+import { Toast } from "@/components/ui/Toast";
 
 /** One-phone games. They run entirely in the browser (and offline), so they live on their own pages, not in rooms. */
 const PARTY_GAMES = [
@@ -121,6 +122,7 @@ export function HomeView() {
   const [playerFilter, setPlayerFilter] = useState<number | null>(null);
   const [creatingGame, setCreatingGame] = useState<GameType | typeof LOBBY | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
+  const clearCreateError = useCallback(() => setCreateError(null), []);
 
   const nameValue = nameDraft ?? player?.name ?? "";
   const hasName = nameValue.trim().length > 0;
@@ -452,11 +454,7 @@ export function HomeView() {
           ))}
         </div>
 
-        {createError && (
-          <p role="alert" className="text-center text-sm text-danger">
-            {createError}
-          </p>
-        )}
+        {createError && <Toast text={createError} isError onDone={clearCreateError} />}
 
         {visibleGames.length === 0 ? (
           <p className="py-8 text-center text-muted">

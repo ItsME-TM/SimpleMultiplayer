@@ -92,6 +92,8 @@ function useCoinsEarned(status: Room["status"] | undefined, isSignedIn: boolean,
     }
     if (status === "playing" && coins !== undefined) {
       coinsBeforeFinish.current = coins;
+      // A new game: forget the last game's "+coins", so a rematch never shows it again.
+      void Promise.resolve().then(() => setEarned(null));
       return;
     }
     if (status === "finished" && coinsBeforeFinish.current !== null) {
@@ -391,9 +393,10 @@ export function RoomView({ code }: { code: string }) {
           savedName={player?.name ?? ""}
           isSending={isSending}
           buttonLabel={room.status === "waiting" && gameInfo && room.players.length < maxPlayersOf(gameInfo) ? "Join game" : "Join room"}
+          memberNames={members.map((member) => member.name)}
           onJoin={(name) => {
-            const credentials = savePlayerName(name);
-            void runAction(() => joinRoom(code, credentials));
+            // Saving the name can fail (e.g. storage blocked); inside the action it shows as an error.
+            void runAction(async () => joinRoom(code, savePlayerName(name)));
           }}
         />
       )}

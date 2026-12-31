@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { AvatarBadge } from "@/components/account/AvatarBadge";
 import { PlayerName } from "@/components/account/PlayerName";
 import { EmoteBubble } from "@/components/room/EmoteBubble";
@@ -10,6 +10,7 @@ import { buyStoreItem, equipAvatar, equipCosmetic, useAuth } from "@/lib/client/
 import type { Account } from "@/lib/store/account";
 import { formatCoinsFull } from "@/lib/format/coins";
 import {
+import { Toast } from "@/components/ui/Toast";
   AVATARS,
   BADGES,
   EMOTES,
@@ -157,6 +158,7 @@ export function StoreView() {
   const [tab, setTab] = useState<ItemKind>("avatar");
   const [busyItem, setBusyItem] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
+  const clearMessage = useCallback(() => setMessage(null), []);
 
   const isSignedIn = Boolean(session);
   const owned = new Set(account?.ownedItemIds ?? []);
@@ -219,11 +221,7 @@ export function StoreView() {
         ))}
       </div>
 
-      {message && (
-        <p role="status" className={`text-center text-sm ${message.isError ? "text-danger" : "text-success"}`}>
-          {message.text}
-        </p>
-      )}
+      {message && <Toast text={message.text} isError={message.isError} onDone={clearMessage} />}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
         {items.map((item) => (

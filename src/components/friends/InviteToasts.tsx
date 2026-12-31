@@ -152,7 +152,7 @@ export function InviteToasts() {
             >
               Join
             </Button>
-            <button type="button" aria-label="Dismiss invite" className="shrink-0 px-1 text-muted hover:text-ink" onClick={() => dismiss(invite.id)}>
+            <button type="button" aria-label="Dismiss invite" className="-my-1 -mr-1 flex size-10 shrink-0 items-center justify-center rounded-lg text-muted hover:text-ink" onClick={() => dismiss(invite.id)}>
               ✕
             </button>
           </div>
