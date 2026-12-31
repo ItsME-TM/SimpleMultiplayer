@@ -7,6 +7,7 @@ import {
   checkTimeoutClaim,
   describeForfeit,
   forfeitedState,
+  lastMoveAt,
   seatsWaitedOn,
   TIMEOUT_MS,
 } from "../src/lib/games/forfeit.ts";
@@ -102,4 +103,11 @@ test("a ranked two-player game can't be stopped without a result", () => {
   assert.equal(canEndWithoutResult(turnGame(0), 2, false), true, "guests can stop any time");
   assert.equal(canEndWithoutResult(turnGame(0), 4, true), true, "bigger games have no single winner");
   assert.equal(canEndWithoutResult(turnGame(null), 2, true), true, "nobody could claim the win here");
+});
+
+test("the claim timer counts from the last move, not from the room's last save", () => {
+  const state = { result: { status: "ongoing" }, startingSeat: 0, turnSeat: 1, movedAt: 1_000 } as unknown as BaseGameState;
+  assert.equal(lastMoveAt(state, "2026-12-31T10:00:00.000Z"), 1_000);
+  const older = { result: { status: "ongoing" }, startingSeat: 0, turnSeat: 1 } as unknown as BaseGameState;
+  assert.equal(lastMoveAt(older, "2026-12-31T10:00:00.000Z"), Date.parse("2026-12-31T10:00:00.000Z"));
 });

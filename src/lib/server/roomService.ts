@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { getGameInfo, maxPlayersOf, minPlayersOf } from "@/lib/games/catalog";
 import { getGameEngine } from "@/lib/games/engines";
-import { canEndWithoutResult, canForfeit, checkTimeoutClaim, forfeitedState } from "@/lib/games/forfeit";
+import { canEndWithoutResult, canForfeit, checkTimeoutClaim, forfeitedState, lastMoveAt } from "@/lib/games/forfeit";
 import { ongoingResult, seriesWithResult, winnersOf } from "@/lib/games/shared";
 import type { BaseGameState, ForfeitKind, GameType, Seat } from "@/lib/games/types";
 import {
@@ -204,6 +204,9 @@ async function loadRoom(rawCode: string): Promise<LoadedRoom> {
 /** Returns the saved room, or null if someone else saved first (version changed). */
 async function trySaveRoom(room: Room<BaseGameState>, update: RoomUpdate): Promise<Room<BaseGameState> | null> {
   const supabase = getSupabaseAdmin();
+  // Stamp the game with the time it last changed. The claim-the-win timer counts from this, not
+  // from the room's updated_at, so someone joining to watch can't keep resetting it.
+  const state = update.state === room.state ? update.state : { ...update.state, movedAt: Date.now() };
   const { data, error } = await supabase.rpc("save_room_state", {
     p_room_id: room.id,
     p_expected_version: room.version,
@@ -211,7 +214,7 @@ async function trySaveRoom(room: Room<BaseGameState>, update: RoomUpdate): Promi
     p_game_type: update.gameType,
     p_members: update.members,
     p_players: update.players,
-    p_state: update.state,
+    p_state: state,
     p_player_tokens: update.playerTokens,
     p_player_users: update.playerUsers,
     p_secret: update.secret,
@@ -293,11 +296,15 @@ function lobbyState(): BaseGameState {
 
 /**
  * Coins for the move that just ended a game: a win pays the winner, a draw pays every seat.
- * Only signed-in players earn, and never when one account sits in two seats.
+ * Only ranked games pay (every seat a different signed-in account), so nobody can farm coins by
+ * losing on purpose to a guest window of their own.
  */
 function coinAwardsFor(loaded: LoadedRoom, nextState: BaseGameState): CoinAward[] {
   const { room } = loaded;
   if (room.state.result.status !== "ongoing" || nextState.result.status === "ongoing") {
+    return [];
+  }
+  if (!isRankedRoom(loaded)) {
     return [];
   }
 
@@ -354,7 +361,7 @@ function ratingPlacesFor(loaded: LoadedRoom, nextState: BaseGameState): RatingPl
  * nobody can earn coins by giving up from a guest window of their own.
  */
 function forfeitAwardsFor(loaded: LoadedRoom, nextState: BaseGameState): CoinAward[] {
-  return isRankedRoom(loaded) ? coinAwardsFor(loaded, nextState) : [];
+  return coinAwardsFor(loaded, nextState);
 }
 
 /** The update that ends a running two-player game with `loserSeat` losing by forfeit. */
@@ -808,7 +815,7 @@ export async function claimTimeoutWin(code: string, player: PlayerCredentials): 
     if (room.status !== "playing") {
       throw new RoomError("No game is running.", 409);
     }
-    const check = checkTimeoutClaim(room.state, seat, room.players.length, Date.parse(room.updated_at), Date.now());
+    const check = checkTimeoutClaim(room.state, seat, room.players.length, lastMoveAt(room.state, room.updated_at), Date.now());
     if (!check.ok) {
       throw new RoomError(check.error, 409);
     }
