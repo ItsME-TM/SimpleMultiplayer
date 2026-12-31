@@ -114,6 +114,9 @@ BEGIN
         award_user := (award ->> 'user_id')::UUID;
         award_amount := (award ->> 'amount')::INTEGER;
 
+        -- Lock the profile first, so two games ending at once can't both pass the cap.
+        PERFORM 1 FROM profiles WHERE id = award_user FOR UPDATE;
+
         SELECT COALESCE(SUM(delta), 0) INTO earned_today
         FROM coin_events
         WHERE user_id = award_user
@@ -587,15 +590,33 @@ CREATE TABLE public.room_private (
 ALTER TABLE public.rooms ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.room_private ENABLE ROW LEVEL SECURITY;
 
--- Browsers may only read rooms. No insert/update/delete policies exist,
--- so those are blocked for the publishable (anon) key.
-CREATE POLICY "Anyone can read rooms"
-    ON public.rooms
-    FOR SELECT
-    TO anon, authenticated
-    USING (TRUE);
+-- Browsers can't read or change rooms at all (no policies), so nobody can
+-- list every room and its code. The app loads one room at a time through
+-- its API, and hears about changes from the broadcast below.
 
 -- room_private has no policies at all: only the server's secret key can use it.
+
+-- Each save of a room is announced on the Realtime topic "room-<CODE>" (only the
+-- new version number), so players who know the code can load the room again.
+CREATE OR REPLACE FUNCTION public.broadcast_room_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    PERFORM realtime.send(jsonb_build_object('version', NEW.version), 'changed', 'room-' || NEW.code, FALSE);
+    RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.broadcast_room_change() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS rooms_broadcast_change ON public.rooms;
+CREATE TRIGGER rooms_broadcast_change
+    AFTER UPDATE ON public.rooms
+    FOR EACH ROW
+    EXECUTE FUNCTION public.broadcast_room_change();
 
 -- ---------------------------------------------------------------------
 -- room_emotes: emotes sent mid-game. The server checks the sender owns
@@ -629,7 +650,7 @@ CREATE POLICY "Anyone can read emotes"
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 REVOKE ALL ON public.rooms, public.room_private, public.room_emotes,
     public.profiles, public.owned_items, public.coin_events FROM anon, authenticated;
-GRANT SELECT ON public.rooms, public.room_emotes TO anon, authenticated;
+GRANT SELECT ON public.room_emotes TO anon, authenticated;
 -- Signed-in users read only their own rows (RLS above).
 GRANT SELECT ON public.profiles, public.owned_items, public.coin_events TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.rooms, public.room_private, public.room_emotes,

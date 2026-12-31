@@ -31,7 +31,7 @@ import { shownSeries, winnersOf } from "@/lib/games/shared";
 import { getStatusMessage, type StatusTone } from "@/lib/games/status";
 import type { BaseGameState, Seat } from "@/lib/games/types";
 import { MAX_ROOM_MEMBERS, roomMembers, type PlayerCredentials, type Room } from "@/lib/rooms/types";
-import type { SeatEmotes } from "@/hooks/useRoomEmotes";
+import type { PlayerEmotes, SeatEmotes } from "@/hooks/useRoomEmotes";
 import type { Account } from "@/lib/store/account";
 import { EmoteBar } from "./EmoteBar";
 import { GameOverCard } from "./GameOverCard";
@@ -56,15 +56,13 @@ function findMySeat(room: Room, playerId: string | undefined): Seat | null {
   return seatIndex === -1 ? null : seatIndex;
 }
 
-/** Emotes arrive per room member; the game's player cards are per seat. */
-function emotesBySeat(room: Room, memberEmotes: SeatEmotes): SeatEmotes {
-  const members = roomMembers(room);
+const NO_MEMBERS: readonly string[] = [];
+
+/** Emotes arrive per player; player cards are per position in `players`. */
+function emotesBySeat(players: readonly { id: string }[], playerEmotes: PlayerEmotes): SeatEmotes {
   const bySeat: SeatEmotes = {};
-  room.players.forEach((roomPlayer, seat) => {
-    const memberIndex = members.findIndex((member) => member.id === roomPlayer.id);
-    if (memberIndex !== -1) {
-      bySeat[seat] = memberEmotes[memberIndex];
-    }
+  players.forEach((roomPlayer, seat) => {
+    bySeat[seat] = playerEmotes[roomPlayer.id];
   });
   return bySeat;
 }
@@ -182,7 +180,7 @@ export function RoomView({ code }: { code: string }) {
     room && isSeated && room.game_type && room.status !== "lobby" && getGameInfo(room.game_type).hasPrivateView,
   );
   const loadedPrivateView = usePrivateView(room, player ?? null, needsPrivateView);
-  const emotes = useRoomEmotes(room?.id);
+  const emotes = useRoomEmotes(room?.id, room ? roomMembers(room).map((member) => member.id) : NO_MEMBERS);
   const { session, account } = useAuth();
   useShowLatestLook(code, room, player ?? null, account, applyRoomUpdate);
   const coinsEarned = useCoinsEarned(room?.status, Boolean(session), account?.coins);
@@ -357,7 +355,7 @@ export function RoomView({ code }: { code: string }) {
           mySeat={mySeat}
           activeSeat={findActiveSeat(gameRoom)}
           hostId={hostId}
-          emotes={emotesBySeat(room, emotes)}
+          emotes={emotesBySeat(room.players, emotes)}
           seriesWins={room.status === "waiting" ? null : (shownSeries(gameRoom.state, room.players.length)?.wins ?? null)}
         />
       ) : (
@@ -367,7 +365,7 @@ export function RoomView({ code }: { code: string }) {
           mySeat={player ? members.findIndex((member) => member.id === player.id) : null}
           activeSeat={null}
           hostId={hostId}
-          emotes={emotes}
+          emotes={emotesBySeat(members, emotes)}
         />
       )}
 
