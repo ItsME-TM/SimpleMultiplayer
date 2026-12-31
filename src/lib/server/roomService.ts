@@ -24,6 +24,7 @@ import { getLookForUser, rememberDisplayName, userOwnsItem } from "./accountServ
 import { invitePayload } from "@/lib/push/shared";
 import { areFriends } from "./friendsService";
 import { queuePush } from "./pushService";
+import { takeSlot } from "./rateLimit";
 import { RoomError } from "./roomError";
 import { getSupabaseAdmin } from "./supabaseAdmin";
 
@@ -199,6 +200,22 @@ async function loadRoom(rawCode: string): Promise<LoadedRoom> {
   }
 
   return { room, privateData };
+}
+
+/**
+ * The room as players see it (no tokens, no secrets). Browsers can't read the rooms table
+ * themselves, so nobody can list every room and its code; they ask for one code at a time here.
+ */
+export async function getPublicRoom(rawCode: string): Promise<Room<BaseGameState>> {
+  const code = normalizeRoomCode(rawCode);
+  const { data, error } = await getSupabaseAdmin().from("rooms").select(ROOM_COLUMNS).eq("code", code).maybeSingle();
+  if (error) {
+    throw new RoomError("Could not load the room.", 500, error.message);
+  }
+  if (!data) {
+    throw new RoomError("Room not found. It may have expired.", 404);
+  }
+  return data as unknown as Room<BaseGameState>;
 }
 
 /** Returns the saved room, or null if someone else saved first (version changed). */
@@ -680,6 +697,12 @@ export async function sendEmote(code: string, player: PlayerCredentials, emoteId
   const userId = playerUsersOf(loaded.privateData)[player.id] ?? null;
   if (!(await userOwnsItem(userId, emote.id))) {
     throw new RoomError("Unlock this emote in the store first.", 403);
+  }
+
+  // Also counted in memory per player, so a burst of requests sent at once can't all slip past
+  // the check below before any of them is saved.
+  if (!takeSlot(`emote:${loaded.room.id}:${player.id}`, 1, EMOTE_COOLDOWN_MS)) {
+    throw new RoomError("Easy there! Wait a moment between emotes.", 429);
   }
 
   const supabase = getSupabaseAdmin();

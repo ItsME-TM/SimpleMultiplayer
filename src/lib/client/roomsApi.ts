@@ -109,3 +109,16 @@ export async function sendEmote(code: string, player: PlayerCredentials, emoteId
     throw new Error(data?.error ?? FALLBACK_ERROR);
   }
 }
+
+/** The room for this code, or null when it doesn't exist (or has expired). Throws on network trouble. */
+export async function fetchRoom(code: string): Promise<Room | null> {
+  const response = await fetch(`/api/rooms/${encodeURIComponent(code)}`, { cache: "no-store" });
+  if (response.status === 404) {
+    return null;
+  }
+  const data: { room?: Room; error?: string } | null = await response.json().catch(() => null);
+  if (!response.ok || !data?.room) {
+    throw new Error(data?.error ?? FALLBACK_ERROR);
+  }
+  return data.room;
+}

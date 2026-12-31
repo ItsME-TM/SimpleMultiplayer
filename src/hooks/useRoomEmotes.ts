@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { loadSupabaseBrowser } from "@/lib/client/supabaseBrowser";
 import type { Seat } from "@/lib/games/types";
@@ -14,8 +14,11 @@ export interface ShownEmote {
   key: number;
 }
 
-/** Latest emote per position (member index as sent; RoomView maps it to game seats). */
+/** Latest emote per seat, for the player cards. */
 export type SeatEmotes = Partial<Record<Seat, ShownEmote>>;
+
+/** Latest emote per player id. */
+export type PlayerEmotes = Partial<Record<string, ShownEmote>>;
 
 interface EmoteRow {
   id: number;
@@ -24,9 +27,18 @@ interface EmoteRow {
   emote_id: string;
 }
 
-/** Live emotes for a room: the latest one from each member, shown for a few seconds. */
-export function useRoomEmotes(roomId: string | undefined) {
-  const [emotes, setEmotes] = useState<SeatEmotes>({});
+/**
+ * Live emotes for a room: the latest one from each member, shown for a few seconds.
+ * A row names the sender by their position among the members when it was sent, so it is turned
+ * into their player id as it arrives. That way an emote stays on the right person even if
+ * someone leaves and the positions shift while it is showing.
+ */
+export function useRoomEmotes(roomId: string | undefined, memberIds: readonly string[]) {
+  const [emotes, setEmotes] = useState<PlayerEmotes>({});
+  const memberIdsRef = useRef(memberIds);
+  useEffect(() => {
+    memberIdsRef.current = memberIds;
+  }, [memberIds]);
 
   useEffect(() => {
     if (!roomId) {
@@ -39,23 +51,35 @@ export function useRoomEmotes(roomId: string | undefined) {
     const timers = new Set<ReturnType<typeof setTimeout>>();
 
     function show(row: EmoteRow) {
+      const playerId = memberIdsRef.current[row.seat];
+      if (!playerId) {
+        return;
+      }
       const shown = { emoteId: row.emote_id, key: row.id };
-      setEmotes((current) => ({ ...current, [row.seat]: shown }));
+      setEmotes((current) => ({ ...current, [playerId]: shown }));
       const timer = setTimeout(() => {
         timers.delete(timer);
-        setEmotes((current) => (current[row.seat]?.key === shown.key ? { ...current, [row.seat]: undefined } : current));
+        setEmotes((current) => (current[playerId]?.key === shown.key ? { ...current, [playerId]: undefined } : current));
       }, EMOTE_VISIBLE_MS);
       timers.add(timer);
     }
 
     loadSupabaseBrowser()
-      .then((client) => {
+      .then(async (client) => {
+        // Close the last visit's channel if it is still closing, or this one would attach to it.
+        const topic = `room-emotes-${roomId}`;
+        await Promise.all(
+          client
+            .getChannels()
+            .filter((existing) => existing.topic === `realtime:${topic}`)
+            .map((existing) => client.removeChannel(existing)),
+        );
         if (!isActive) {
           return;
         }
         supabase = client;
         channel = client
-          .channel(`room-emotes-${roomId}`)
+          .channel(topic)
           .on(
             "postgres_changes",
             { event: "INSERT", schema: "public", table: "room_emotes", filter: `room_id=eq.${roomId}` },
