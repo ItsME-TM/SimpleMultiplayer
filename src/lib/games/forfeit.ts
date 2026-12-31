@@ -58,13 +58,21 @@ export function forfeitedState<TState extends BaseGameState>(state: TState, lose
   return { ...state, result: { status: "win", winnerSeat, forfeit: { seat: loserSeat, kind } } };
 }
 
+/**
+ * When the game last moved on, for the claim-the-win timer. Rooms saved before games carried
+ * `movedAt` fall back to the room's last save.
+ */
+export function lastMoveAt(state: BaseGameState, roomUpdatedAt: string): number {
+  return typeof state.movedAt === "number" ? state.movedAt : Date.parse(roomUpdatedAt);
+}
+
 export type TimeoutCheck =
   | { ok: true; loserSeat: Seat }
   | { ok: false; error: string; remainingMs?: number };
 
 /**
  * Whether `claimerSeat` may claim the win because the other player stopped moving.
- * `lastActivityMs` is when the room last changed (a move, a join, the game starting).
+ * `lastActivityMs` is when the game last moved on (a move or the game starting): see lastMoveAt.
  */
 export function checkTimeoutClaim(
   state: BaseGameState,
