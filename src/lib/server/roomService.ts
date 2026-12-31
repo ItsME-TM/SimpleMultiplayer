@@ -1,9 +1,9 @@
 import "server-only";
 import { after } from "next/server";
-import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { getGameInfo, maxPlayersOf, minPlayersOf } from "@/lib/games/catalog";
 import { getGameEngine } from "@/lib/games/engines";
-import { canEndWithoutResult, canForfeit, checkTimeoutClaim, forfeitedState } from "@/lib/games/forfeit";
+import { canEndWithoutResult, canForfeit, checkTimeoutClaim, forfeitedState, lastMoveAt } from "@/lib/games/forfeit";
 import { ongoingResult, seriesWithResult, winnersOf } from "@/lib/games/shared";
 import type { BaseGameState, ForfeitKind, GameType, Seat } from "@/lib/games/types";
 import {
@@ -221,6 +221,9 @@ export async function getPublicRoom(rawCode: string): Promise<Room<BaseGameState
 /** Returns the saved room, or null if someone else saved first (version changed). */
 async function trySaveRoom(room: Room<BaseGameState>, update: RoomUpdate): Promise<Room<BaseGameState> | null> {
   const supabase = getSupabaseAdmin();
+  // Stamp the game with the time it last changed. The claim-the-win timer counts from this, not
+  // from the room's updated_at, so someone joining to watch can't keep resetting it.
+  const state = update.state === room.state ? update.state : { ...update.state, movedAt: Date.now() };
   const { data, error } = await supabase.rpc("save_room_state", {
     p_room_id: room.id,
     p_expected_version: room.version,
@@ -228,7 +231,7 @@ async function trySaveRoom(room: Room<BaseGameState>, update: RoomUpdate): Promi
     p_game_type: update.gameType,
     p_members: update.members,
     p_players: update.players,
-    p_state: update.state,
+    p_state: state,
     p_player_tokens: update.playerTokens,
     p_player_users: update.playerUsers,
     p_secret: update.secret,
@@ -310,11 +313,15 @@ function lobbyState(): BaseGameState {
 
 /**
  * Coins for the move that just ended a game: a win pays the winner, a draw pays every seat.
- * Only signed-in players earn, and never when one account sits in two seats.
+ * Only ranked games pay (every seat a different signed-in account), so nobody can farm coins by
+ * losing on purpose to a guest window of their own.
  */
 function coinAwardsFor(loaded: LoadedRoom, nextState: BaseGameState): CoinAward[] {
   const { room } = loaded;
   if (room.state.result.status !== "ongoing" || nextState.result.status === "ongoing") {
+    return [];
+  }
+  if (!isRankedRoom(loaded)) {
     return [];
   }
 
@@ -371,7 +378,7 @@ function ratingPlacesFor(loaded: LoadedRoom, nextState: BaseGameState): RatingPl
  * nobody can earn coins by giving up from a guest window of their own.
  */
 function forfeitAwardsFor(loaded: LoadedRoom, nextState: BaseGameState): CoinAward[] {
-  return isRankedRoom(loaded) ? coinAwardsFor(loaded, nextState) : [];
+  return coinAwardsFor(loaded, nextState);
 }
 
 /** The update that ends a running two-player game with `loserSeat` losing by forfeit. */
@@ -491,11 +498,17 @@ export async function joinRoom(
       requireMember(loaded, player); // Re-joining (e.g. page refresh): just verify identity.
       // Show anything they bought or put on since they joined. Guests keep what they had.
       const refreshed: RoomPlayer = { id: existing.id, name: existing.name, ...look };
-      if (!userId || playerUsersOf(privateData)[player.id] !== userId || sameLook(existing, refreshed)) {
+      const linkedUser = playerUsersOf(privateData)[player.id];
+      const isSeatedInRunningGame = room.status === "playing" && room.players.some((seated) => seated.id === player.id);
+      // A guest who signed in since joining gets linked, so their next game earns coins. Not in
+      // the middle of a game they're playing, or a guest seat could start earning halfway.
+      const canLink = userId !== null && linkedUser === undefined && !isSeatedInRunningGame;
+      if (!userId || (linkedUser !== userId && !canLink) || (linkedUser === userId && sameLook(existing, refreshed))) {
         return null;
       }
       const swap = (list: RoomPlayer[]) => list.map((member) => (member.id === player.id ? refreshed : member));
-      return { ...unchanged(loaded), members: swap(members), players: swap(room.players) };
+      const update = { ...unchanged(loaded), members: swap(members), players: swap(room.players) };
+      return canLink ? { ...update, playerUsers: { ...playerUsersOf(privateData), [player.id]: userId } } : update;
     }
     if (members.length >= MAX_ROOM_MEMBERS) {
       throw new RoomError("This room is full.", 409);
@@ -554,8 +567,9 @@ export async function startGame(
     const members = roomMembers(room);
     let players: RoomPlayer[];
     if (Array.isArray(rawPlayerIds)) {
-      const chosen = new Set(rawPlayerIds.filter((id): id is string => typeof id === "string"));
-      players = members.filter((member) => chosen.has(member.id));
+      // Seats follow the order the caller picked (it matters in games like Fox & Hounds or Chess).
+      const chosen = [...new Set(rawPlayerIds.filter((id): id is string => typeof id === "string"))];
+      players = chosen.flatMap((id) => members.filter((member) => member.id === id));
       if (players.length !== rawPlayerIds.length) {
         throw new RoomError("Some of those players are not in the room.", 400);
       }
@@ -759,6 +773,7 @@ export async function inviteFriend(
   const loaded = await loadRoom(code);
   requireMember(loaded, player);
   const { room } = loaded;
+  const senderName = roomMembers(room).find((member) => member.id === player.id)?.name ?? player.name;
 
   if (roomMembers(room).length >= MAX_ROOM_MEMBERS) {
     throw new RoomError("This room is full.", 409);
@@ -788,7 +803,8 @@ export async function inviteFriend(
   const { error } = await supabase.from("room_invites").insert({
     to_user: friendId,
     from_user: userId,
-    from_name: player.name,
+    // The name they joined the room with, not whatever this request says.
+    from_name: senderName,
     room_code: room.code,
     game_type: gameType,
   });
@@ -797,7 +813,7 @@ export async function inviteFriend(
   }
   // The live pop-up only shows while they have the site open; this reaches their phone too.
   queuePush(friendId, "invites", () =>
-    invitePayload(player.name, room.code, gameType ? getGameInfo(gameType).name : null),
+    invitePayload(senderName, room.code, gameType ? getGameInfo(gameType).name : null),
   );
 }
 
@@ -831,7 +847,7 @@ export async function claimTimeoutWin(code: string, player: PlayerCredentials): 
     if (room.status !== "playing") {
       throw new RoomError("No game is running.", 409);
     }
-    const check = checkTimeoutClaim(room.state, seat, room.players.length, Date.parse(room.updated_at), Date.now());
+    const check = checkTimeoutClaim(room.state, seat, room.players.length, lastMoveAt(room.state, room.updated_at), Date.now());
     if (!check.ok) {
       throw new RoomError(check.error, 409);
     }
@@ -857,6 +873,15 @@ export async function leaveRoom(code: string, player: PlayerCredentials): Promis
         : { ...update, status: "lobby", players: [], state: lobbyState(), secret: {} };
     } else if (room.status === "waiting" && seat !== -1) {
       update = { ...update, players: room.players.filter((seated) => seated.id !== player.id) };
+    }
+
+    // Keep their name on the finished board, but under an id nobody can join with. Otherwise a
+    // stranger could join with the old id (it's not secret) and play the rematch in their seat.
+    if (seat !== -1 && update.status !== "lobby" && update.status !== "waiting") {
+      update = {
+        ...update,
+        players: update.players.map((seated) => (seated.id === player.id ? { ...seated, id: `left-${randomUUID()}` } : seated)),
+      };
     }
 
     const members = roomMembers(room).filter((member) => member.id !== player.id);

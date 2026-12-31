@@ -1,6 +1,7 @@
 import type { GameType } from "@/lib/games/types";
 import type { PlayerCredentials, Room } from "@/lib/rooms/types";
 import { getAccessToken } from "./auth";
+import { noteServerTime } from "./serverClock";
 
 const FALLBACK_ERROR = "Something went wrong. Please try again.";
 
@@ -10,7 +11,9 @@ async function postJson(path: string, body: Record<string, unknown>, withLogin =
   if (accessToken) {
     headers.Authorization = `Bearer ${accessToken}`;
   }
-  return fetch(path, { method: "POST", headers, body: JSON.stringify(body) });
+  const response = await fetch(path, { method: "POST", headers, body: JSON.stringify(body) });
+  noteServerTime(response);
+  return response;
 }
 
 /** `withLogin` sends the signed-in user's token so the seat earns coins and shows their avatar. */
