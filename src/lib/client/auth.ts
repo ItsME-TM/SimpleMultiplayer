@@ -109,10 +109,54 @@ async function accountRequest(method: "GET" | "POST" | "PATCH", path: string, bo
   return data.account;
 }
 
+/** Waits between tries when the account fails to load: 2s, 4s, 8s, then every 30s at most. */
+const ACCOUNT_RETRY_BASE_MS = 2000;
+const ACCOUNT_RETRY_MAX_MS = 30000;
+let accountRetries = 0;
+let accountRetryTimer: ReturnType<typeof setTimeout> | null = null;
+let watchingForReturn = false;
+
+/** Signed in but no account loaded yet: coins show "…" and the store is greyed out. */
+function isMissingAccount(): boolean {
+  return snapshot.session !== null && snapshot.account === null;
+}
+
+/**
+ * Tries loading the account again later, and at once when the phone comes back to the app or
+ * back online, so one failed request doesn't leave coins and the store blank until a reload.
+ */
+function scheduleAccountRetry() {
+  if (typeof window === "undefined" || !isMissingAccount() || accountRetryTimer) {
+    return;
+  }
+  const waitMs = Math.min(ACCOUNT_RETRY_BASE_MS * 2 ** Math.min(accountRetries, 4), ACCOUNT_RETRY_MAX_MS);
+  accountRetries += 1;
+  accountRetryTimer = setTimeout(() => {
+    accountRetryTimer = null;
+    if (isMissingAccount()) {
+      void refreshAccount();
+    }
+  }, waitMs);
+
+  if (!watchingForReturn) {
+    watchingForReturn = true;
+    const retryNow = () => {
+      if (isMissingAccount() && (typeof document === "undefined" || document.visibilityState === "visible")) {
+        void refreshAccount();
+      }
+    };
+    document.addEventListener("visibilitychange", retryNow);
+    window.addEventListener("online", retryNow);
+  }
+}
+
 export async function refreshAccount(): Promise<Account | null> {
   try {
-    return await accountRequest("GET", "/api/me");
+    const account = await accountRequest("GET", "/api/me");
+    accountRetries = 0;
+    return account;
   } catch {
+    scheduleAccountRetry();
     return null;
   }
 }

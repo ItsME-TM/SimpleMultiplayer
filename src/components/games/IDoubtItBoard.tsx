@@ -11,7 +11,7 @@ import {
 } from "@/lib/games/iDoubtIt";
 import { SEAT_TEXT_CLASS } from "@/lib/games/seatStyles";
 import type { Seat } from "@/lib/games/types";
-import { isMyTurn, seatName } from "./boardHelpers";
+import { isMyTurn, seatName, gameStateKey } from "./boardHelpers";
 import type { GameBoardProps } from "./gameBoardProps";
 import { CardBack, PlayingCard } from "./PlayingCard";
 
@@ -24,20 +24,21 @@ export function IDoubtItBoard({ room, mySeat, isSending, privateView, onMove }: 
   const { handSizes, pileSize, rankDue, turnSeat, lastClaim, lastReveal, pendingWinner } = room.state;
   const hand = (privateView as IDoubtItPrivateView | null)?.hand ?? [];
   const myTurn = isMyTurn(room, mySeat) && !isSending;
-  const [picked, setPicked] = useState<{ version: number; cards: number[] }>({ version: -1, cards: [] });
-  const chosen = picked.version === room.version ? picked.cards.filter((card) => hand.includes(card)) : [];
+  const stateKey = gameStateKey(room.state);
+  const [picked, setPicked] = useState<{ stateKey: string; cards: number[] }>({ stateKey: "", cards: [] });
+  const chosen = picked.stateKey === stateKey ? picked.cards.filter((card) => hand.includes(card)) : [];
   const name = (seat: Seat) => seatName(room, mySeat, seat);
   const canPlay = myTurn && pendingWinner === null;
 
   function toggle(card: number) {
     const next = chosen.includes(card) ? chosen.filter((held) => held !== card) : [...chosen, card];
     if (next.length <= MAX_CARDS_PER_PLAY) {
-      setPicked({ version: room.version, cards: next });
+      setPicked({ stateKey, cards: next });
     }
   }
 
   function send(move: IDoubtItMove) {
-    setPicked({ version: -1, cards: [] });
+    setPicked({ stateKey: "", cards: [] });
     onMove(move);
   }
 

@@ -97,23 +97,49 @@ export function ChatPanel({ myUserId, friend, onBack, onInvite, isInviting }: Ch
       }
     }
 
-    fetchChat(friendId)
-      .then((history) => isActive && setMessages((current) => mergeMessages(current ?? [], history)))
-      .catch((loadError: unknown) => {
-        if (isActive) {
-          setError(loadError instanceof Error ? loadError.message : "Could not load the chat.");
-          setMessages((current) => current ?? []);
-        }
-      });
+    function loadHistory() {
+      fetchChat(friendId)
+        .then((history) => {
+          if (isActive) {
+            setError(null);
+            setMessages((current) => mergeMessages(current ?? [], history));
+          }
+        })
+        .catch((loadError: unknown) => {
+          if (isActive) {
+            setError(loadError instanceof Error ? loadError.message : "Could not load the chat.");
+            setMessages((current) => current ?? []);
+          }
+        });
+    }
+
+    // Messages that arrived while the phone was locked (or before the live feed was connected)
+    // never come through the live feed, so load the history again at those moments.
+    function handleVisibilityChange() {
+      if (document.visibilityState === "visible") {
+        loadHistory();
+      }
+    }
+
+    loadHistory();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     loadSupabaseBrowser()
-      .then((client) => {
+      .then(async (client) => {
+        // Close the last visit's channel if it is still closing, or this one would attach to it.
+        const topic = `chat-${myUserId}-${friendId}`;
+        await Promise.all(
+          client
+            .getChannels()
+            .filter((existing) => existing.topic === `realtime:${topic}`)
+            .map((existing) => client.removeChannel(existing)),
+        );
         if (!isActive) {
           return;
         }
         supabase = client;
         channel = client
-          .channel(`chat-${myUserId}-${friendId}`)
+          .channel(topic)
           .on(
             "postgres_changes",
             { event: "INSERT", schema: "public", table: "friend_messages", filter: `recipient_id=eq.${myUserId}` },
@@ -124,7 +150,12 @@ export function ChatPanel({ myUserId, friend, onBack, onInvite, isInviting }: Ch
             { event: "INSERT", schema: "public", table: "friend_messages", filter: `sender_id=eq.${myUserId}` },
             (payload) => onRow(payload.new as FriendMessageRow),
           )
-          .subscribe();
+          .subscribe((status) => {
+            // After (re)connecting, catch up on anything sent while the feed was down.
+            if (status === "SUBSCRIBED") {
+              loadHistory();
+            }
+          });
       })
       .catch(() => {
         // Without Realtime the chat still works; new messages show when it is reopened.
@@ -132,6 +163,7 @@ export function ChatPanel({ myUserId, friend, onBack, onInvite, isInviting }: Ch
 
     return () => {
       isActive = false;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       if (supabase && channel) {
         void supabase.removeChannel(channel);
       }
@@ -210,7 +242,7 @@ export function ChatPanel({ myUserId, friend, onBack, onInvite, isInviting }: Ch
             {message.status === "failed" ? (
               <button
                 type="button"
-                className="px-1 text-[11px] font-semibold text-danger underline"
+                className="min-h-9 px-2 py-1.5 text-xs font-semibold text-danger underline"
                 onClick={() => message.localId && send(message.body, message.localId)}
               >
                 Not sent. Tap to try again

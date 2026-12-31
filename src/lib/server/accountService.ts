@@ -20,7 +20,9 @@ const MAX_TOKEN_LENGTH = 4096;
 
 /**
  * The signed-in user's id from the request's `Authorization: Bearer <access token>` header,
- * checked with Supabase Auth. null for guests (no header) or an expired/invalid token.
+ * checked with Supabase Auth. null for guests (no header). A token that Supabase turns down
+ * (expired or signed out elsewhere) is an error, not a guest: otherwise a signed-in player would
+ * quietly join as a guest and earn nothing, with no idea why.
  */
 export async function getUserIdFromRequest(request: Request): Promise<string | null> {
   const header = request.headers.get("authorization");
@@ -33,8 +35,11 @@ export async function getUserIdFromRequest(request: Request): Promise<string | n
   }
 
   const { data, error } = await getSupabaseAdmin().auth.getUser(accessToken);
+  if (error && typeof error.status === "number" && error.status >= 500) {
+    throw new RoomError("Could not check your sign-in. Please try again.", 503, error.message);
+  }
   if (error || !data.user) {
-    return null;
+    throw new RoomError("Your sign-in has expired. Sign in again, or sign out to play as a guest.", 401);
   }
   return data.user.id;
 }

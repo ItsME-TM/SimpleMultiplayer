@@ -3,8 +3,9 @@
 import { HEX_SIZE, type HexMove, type HexState } from "@/lib/games/hex";
 import { SEAT_TEXT_CLASS } from "@/lib/games/seatStyles";
 import type { Seat } from "@/lib/games/types";
-import { isMyTurn, seatName } from "./boardHelpers";
+import { gameStateKey, isMyTurn, seatName } from "./boardHelpers";
 import type { GameBoardProps } from "./gameBoardProps";
+import { useConfirmTap } from "./useConfirmTap";
 
 /** Pointy-top hexagons with a radius of 1: width √3, rows 1.5 apart, each row shifted half a cell right. */
 const HEX_WIDTH = Math.sqrt(3);
@@ -44,6 +45,7 @@ const VIEW_HEIGHT = BOTTOM_Y + EDGE_GAP + 0.5 - VIEW_MIN_Y;
 export function HexBoard({ room, mySeat, isSending, onMove }: GameBoardProps<HexState>) {
   const { board, lastMoveIndex, winningPath } = room.state;
   const myTurn = isMyTurn(room, mySeat) && !isSending;
+  const { picked, tap } = useConfirmTap(gameStateKey(room.state));
 
   return (
     <div className="flex w-full flex-col items-center gap-3">
@@ -61,10 +63,11 @@ export function HexBoard({ room, mySeat, isSending, onMove }: GameBoardProps<Hex
             <polygon
               key={index}
               points={hexPoints(x, y)}
-              onClick={canPlay ? () => onMove(move) : undefined}
-              fill={cell === null ? "var(--color-surface-raised)" : SEAT_FILL[cell]}
-              stroke={winningPath.includes(index) ? "var(--color-warning)" : isHighlighted ? "white" : "var(--color-line)"}
-              strokeWidth={isHighlighted ? 0.18 : 0.08}
+              onClick={canPlay ? () => tap(index, () => onMove(move)) : undefined}
+              fill={cell !== null ? SEAT_FILL[cell] : picked === index && mySeat !== null ? SEAT_FILL[mySeat] : "var(--color-surface-raised)"}
+              fillOpacity={cell === null && picked === index ? 0.6 : 1}
+              stroke={winningPath.includes(index) ? "var(--color-warning)" : isHighlighted || picked === index ? "white" : "var(--color-line)"}
+              strokeWidth={isHighlighted || picked === index ? 0.18 : 0.08}
               className={
                 "svg-piece " +
                 (canPlay ? "cursor-pointer transition hover:fill-accent active:scale-90 " : "") +
@@ -77,6 +80,7 @@ export function HexBoard({ room, mySeat, isSending, onMove }: GameBoardProps<Hex
           );
         })}
       </svg>
+      {picked !== null && <p className="text-xs text-muted">Tap the same cell again to place your piece.</p>}
       <p className="text-xs text-muted">
         <span className={SEAT_TEXT_CLASS[0]}>{seatName(room, mySeat, 0)}</span> {mySeat === 0 ? "join" : "joins"} top to bottom.{" "}
         <span className={SEAT_TEXT_CLASS[1]}>{seatName(room, mySeat, 1)}</span> {mySeat === 1 ? "join" : "joins"} left to right.

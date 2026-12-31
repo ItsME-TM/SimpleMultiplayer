@@ -74,7 +74,10 @@ export function NotificationSettings() {
     loadPushStatus()
       .then((loaded) => isActive && setStatus(loaded))
       .catch(() => {
-        // The card just stays in its loading look; the rest of the account page works.
+        // Say why the switch is greyed out instead of leaving it dead with no reason.
+        if (isActive) {
+          setMessage({ text: "Couldn't load your notification settings. Reload the page to try again.", isError: true });
+        }
       });
     return () => {
       isActive = false;

@@ -21,3 +21,12 @@ export function cellButtonClass(canPlay: boolean): string {
     (canPlay ? `cursor-pointer hover:brightness-125 ${PRESS_CLASS}` : "cursor-default")
   );
 }
+
+/**
+ * A key that changes when the game itself changes (a move), but not when only the room around it
+ * does (someone joining to watch, a player's new look). Half-made choices like held dice or picked
+ * cards are tied to this, so they survive room updates that aren't moves.
+ */
+export function gameStateKey(state: object): string {
+  return JSON.stringify(state);
+}

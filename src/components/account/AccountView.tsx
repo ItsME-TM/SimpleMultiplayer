@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { TextInput } from "@/components/ui/TextInput";
@@ -25,6 +25,45 @@ import { DailyRewardCard } from "./DailyRewardCard";
 import { NotificationSettings } from "./NotificationSettings";
 
 type Mode = "sign-in" | "sign-up";
+
+/** True when this page was opened from a sign-up confirmation email (Supabase adds these to the address). */
+function cameFromEmailLink(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  const params = new URLSearchParams(window.location.search);
+  return params.has("code") || params.has("error_description");
+}
+
+/** Signs out, with a busy state and a message if it fails. */
+function SignOutButton() {
+  const [isBusy, setIsBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleClick() {
+    setIsBusy(true);
+    setError(null);
+    try {
+      await signOut();
+    } catch (signOutError) {
+      setError(signOutError instanceof Error ? signOutError.message : "Could not sign out. Please try again.");
+      setIsBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-1 flex-col gap-1">
+      <Button variant="secondary" className="w-full" disabled={isBusy} onClick={() => void handleClick()}>
+        {isBusy ? "Signing out…" : "Sign out"}
+      </Button>
+      {error && (
+        <p role="alert" className="text-center text-xs text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 const MIN_PASSWORD_LENGTH = 6;
 
 function SignInForm() {
@@ -32,7 +71,18 @@ function SignInForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isBusy, setIsBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
+  // Back from the email confirmation link but not signed in: on iPhone the link opens in Safari,
+  // which can't finish a sign-in started in the home-screen app. The email is confirmed anyway.
+  const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(() =>
+    cameFromEmailLink() ? { text: "Your email is confirmed 🎉 Sign in below with your email and password.", isError: false } : null,
+  );
+
+  useEffect(() => {
+    // Tidy the address so a refresh doesn't show the note again.
+    if (cameFromEmailLink()) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
 
   async function run(action: () => Promise<void>) {
     setIsBusy(true);
@@ -239,9 +289,7 @@ export function AccountView() {
         >
           🛍️ Open store
         </Link>
-        <Button variant="secondary" className="flex-1" onClick={() => void signOut()}>
-          Sign out
-        </Button>
+        <SignOutButton />
       </div>
     </Panel>
   );
