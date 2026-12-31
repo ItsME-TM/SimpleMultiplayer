@@ -5,7 +5,7 @@ import { CARD_RANK_LABELS, rankOf } from "@/lib/games/cards";
 import type { GoFishMove, GoFishPrivateView, GoFishState } from "@/lib/games/goFish";
 import { SEAT_TEXT_CLASS } from "@/lib/games/seatStyles";
 import type { Seat } from "@/lib/games/types";
-import { isMyTurn, PRESS_CLASS, seatName } from "./boardHelpers";
+import { isMyTurn, PRESS_CLASS, seatName, gameStateKey } from "./boardHelpers";
 import type { GameBoardProps } from "./gameBoardProps";
 import { CardBack, PlayingCard } from "./PlayingCard";
 
@@ -17,8 +17,9 @@ export function GoFishBoard({ room, mySeat, isSending, privateView, onMove }: Ga
   const { handSizes, deckSize, books, turnSeat, lastAction } = room.state;
   const hand = (privateView as GoFishPrivateView | null)?.hand ?? [];
   const myTurn = isMyTurn(room, mySeat) && !isSending;
-  const [rankPick, setRankPick] = useState<{ version: number; rank: number } | null>(null);
-  const chosenRank = rankPick?.version === room.version ? rankPick.rank : null;
+  const stateKey = gameStateKey(room.state);
+  const [rankPick, setRankPick] = useState<{ stateKey: string; rank: number } | null>(null);
+  const chosenRank = rankPick?.stateKey === stateKey ? rankPick.rank : null;
   const name = (seat: Seat) => seatName(room, mySeat, seat);
   const myRanks = [...new Set(hand.map(rankOf))];
   const others = handSizes.map((_, seat) => seat).filter((seat) => seat !== mySeat);
@@ -36,7 +37,7 @@ export function GoFishBoard({ room, mySeat, isSending, privateView, onMove }: Ga
       ask(onlyTarget, rank);
       return;
     }
-    setRankPick({ version: room.version, rank });
+    setRankPick({ stateKey, rank });
   }
 
   let lastText = "";

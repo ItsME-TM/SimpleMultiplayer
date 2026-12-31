@@ -17,7 +17,7 @@ import {
   type YachtDiceMove,
   type YachtDiceState,
 } from "@/lib/games/yachtDice";
-import { isMyTurn, PRESS_CLASS, seatName } from "./boardHelpers";
+import { isMyTurn, PRESS_CLASS, seatName, gameStateKey } from "./boardHelpers";
 import type { GameBoardProps } from "./gameBoardProps";
 
 const DIE_FACES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
@@ -30,13 +30,14 @@ export function YachtDiceBoard({ room, mySeat, isSending, onMove, pendingMove }:
   const rollingHeld = rolling?.action === "roll" ? rolling.held : null;
   const hasRolled = rollsLeft < YACHT_ROLLS_PER_TURN;
   // Which dice to keep is a local choice until the next roll; it resets when the dice change.
-  const [heldState, setHeldState] = useState<{ version: number; held: boolean[] }>({ version: -1, held: [] });
-  const held = heldState.version === room.version ? heldState.held : room.state.held;
+  const stateKey = gameStateKey(room.state);
+  const [heldState, setHeldState] = useState<{ stateKey: string; held: boolean[] }>({ stateKey: "", held: [] });
+  const held = heldState.stateKey === stateKey ? heldState.held : room.state.held;
 
   function toggle(index: number) {
     const next = [...held];
     next[index] = !next[index];
-    setHeldState({ version: room.version, held: next });
+    setHeldState({ stateKey, held: next });
   }
 
   function roll() {
@@ -63,7 +64,7 @@ export function YachtDiceBoard({ room, mySeat, isSending, onMove, pendingMove }:
             const canToggle = myTurn && hasRolled && rollsLeft > 0;
             return (
               <button
-                key={`${index}-${room.version}`}
+                key={`${index}-${stateKey}`}
                 type="button"
                 disabled={!canToggle}
                 onClick={() => toggle(index)}

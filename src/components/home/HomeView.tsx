@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { DailyRewardCard } from "@/components/account/DailyRewardCard";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { TextInput } from "@/components/ui/TextInput";
+import { Toast } from "@/components/ui/Toast";
 import { usePlayer } from "@/hooks/usePlayer";
 import { createRoom } from "@/lib/client/roomsApi";
 import {
@@ -125,6 +126,7 @@ export function HomeView() {
   // stuck when the player comes back from the room.
   useEffect(() => () => setCreatingGame(null), []);
   const [createError, setCreateError] = useState<string | null>(null);
+  const clearCreateError = useCallback(() => setCreateError(null), []);
 
   const nameValue = nameDraft ?? player?.name ?? "";
   const hasName = nameValue.trim().length > 0;
@@ -456,11 +458,7 @@ export function HomeView() {
           ))}
         </div>
 
-        {createError && (
-          <p role="alert" className="text-center text-sm text-danger">
-            {createError}
-          </p>
-        )}
+        {createError && <Toast text={createError} isError onDone={clearCreateError} />}
 
         {visibleGames.length === 0 ? (
           <p className="py-8 text-center text-muted">
