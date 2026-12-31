@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { canForfeit, seatsWaitedOn, TIMEOUT_MS, TIMEOUT_NOTICE_MS } from "@/lib/games/forfeit";
+import { serverNow } from "@/lib/client/serverClock";
+import { canForfeit, lastMoveAt, seatsWaitedOn, TIMEOUT_MS, TIMEOUT_NOTICE_MS } from "@/lib/games/forfeit";
 import type { BaseGameState, Seat } from "@/lib/games/types";
 import type { Room } from "@/lib/rooms/types";
 
@@ -25,20 +26,20 @@ export function TimeoutClaim({
 }) {
   const waitingOn = room.status === "playing" && canForfeit(room.players.length) ? seatsWaitedOn(room.state, 2) : null;
   const opponentSeat = waitingOn && !waitingOn.includes(mySeat) ? waitingOn[0] : null;
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => serverNow());
 
   useEffect(() => {
     if (opponentSeat === null) {
       return;
     }
-    const timer = window.setInterval(() => setNow(Date.now()), TICK_MS);
+    const timer = window.setInterval(() => setNow(serverNow()), TICK_MS);
     return () => window.clearInterval(timer);
   }, [opponentSeat, room.version]);
 
   if (opponentSeat === null) {
     return null;
   }
-  const idleMs = now - Date.parse(room.updated_at);
+  const idleMs = now - lastMoveAt(room.state, room.updated_at);
   if (idleMs < TIMEOUT_NOTICE_MS) {
     return null;
   }

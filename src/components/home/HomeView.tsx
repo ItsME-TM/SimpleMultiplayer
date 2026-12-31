@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { DailyRewardCard } from "@/components/account/DailyRewardCard";
 import { Button } from "@/components/ui/Button";
@@ -121,6 +121,10 @@ export function HomeView() {
   const [category, setCategory] = useState<GameCategory | null>(null);
   const [playerFilter, setPlayerFilter] = useState<number | null>(null);
   const [creatingGame, setCreatingGame] = useState<GameType | typeof LOBBY | null>(null);
+  // Next keeps this page alive (hidden) while a room is open, state included. Its effects are
+  // cleaned up when it is hidden, so clear "Creating room…" then, or every Create button is still
+  // stuck when the player comes back from the room.
+  useEffect(() => () => setCreatingGame(null), []);
   const [createError, setCreateError] = useState<string | null>(null);
   const clearCreateError = useCallback(() => setCreateError(null), []);
 

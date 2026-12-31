@@ -1,6 +1,7 @@
 import type { GameType } from "@/lib/games/types";
 import type { PlayerCredentials, Room } from "@/lib/rooms/types";
 import { getAccessToken } from "./auth";
+import { noteServerTime } from "./serverClock";
 
 const FALLBACK_ERROR = "Something went wrong. Please try again.";
 
@@ -10,7 +11,9 @@ async function postJson(path: string, body: Record<string, unknown>, withLogin =
   if (accessToken) {
     headers.Authorization = `Bearer ${accessToken}`;
   }
-  return fetch(path, { method: "POST", headers, body: JSON.stringify(body) });
+  const response = await fetch(path, { method: "POST", headers, body: JSON.stringify(body) });
+  noteServerTime(response);
+  return response;
 }
 
 /** `withLogin` sends the signed-in user's token so the seat earns coins and shows their avatar. */
@@ -108,4 +111,17 @@ export async function sendEmote(code: string, player: PlayerCredentials, emoteId
     const data: { error?: string } | null = await response.json().catch(() => null);
     throw new Error(data?.error ?? FALLBACK_ERROR);
   }
+}
+
+/** The room for this code, or null when it doesn't exist (or has expired). Throws on network trouble. */
+export async function fetchRoom(code: string): Promise<Room | null> {
+  const response = await fetch(`/api/rooms/${encodeURIComponent(code)}`, { cache: "no-store" });
+  if (response.status === 404) {
+    return null;
+  }
+  const data: { room?: Room; error?: string } | null = await response.json().catch(() => null);
+  if (!response.ok || !data?.room) {
+    throw new Error(data?.error ?? FALLBACK_ERROR);
+  }
+  return data.room;
 }

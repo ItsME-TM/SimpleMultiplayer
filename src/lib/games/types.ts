@@ -78,6 +78,8 @@ export interface BaseGameState {
   startingSeat: Seat;
   /** Earlier games between these seats in this room. Set by the room service, never by engines. */
   series?: SeriesTally;
+  /** When the game last changed (a move or the start), in ms since 1970. Set by the room service. */
+  movedAt?: number;
 }
 
 export type MoveOutcome<TState, TSecret> =

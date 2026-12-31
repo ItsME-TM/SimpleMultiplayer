@@ -18,6 +18,8 @@ export async function GET(request: Request) {
     if (gameType !== null && !isGameType(gameType)) {
       throw new RoomError("Unknown game.", 400);
     }
-    return { leaderboard: await getLeaderboard(gameType, await getUserIdFromRequest(request)) };
+    // The board shows to everyone; an expired sign-in just means "your rank" is left out.
+    const userId = await getUserIdFromRequest(request).catch(() => null);
+    return { leaderboard: await getLeaderboard(gameType, userId) };
   });
 }
